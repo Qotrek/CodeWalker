@@ -454,13 +454,31 @@ namespace CodeWalker.Forms
             {
                 try
                 {
-                    ClipComboBox.Items.Clear();
+                    var prevDictText = ClipDictComboBox.Text;
+                    if (Ycd == null)
+                    {
+                        ClipComboBox.Items.Clear();
+                    }
                     ClipDictComboBox.Items.Clear();
+                    ClipDictComboBox.AutoCompleteCustomSource.Clear();
+
+                    if (LocalClipDicts != null && LocalClipDicts.Count > 0)
+                    {
+                        foreach (var ycd in LocalClipDicts.Values)
+                        {
+                            var s = Path.GetFileNameWithoutExtension(ycd.Name ?? ycd.RpfFileEntry?.Name);
+                            if (!string.IsNullOrEmpty(s) && !ClipDictComboBox.Items.Contains(s))
+                            {
+                                ClipDictComboBox.Items.Add(s);
+                                ClipDictComboBox.AutoCompleteCustomSource.Add(s);
+                            }
+                        }
+                    }
+
                     if (gameFileCache?.YcdDict != null)
                     {
                         var ycds = gameFileCache.YcdDict.Values.Where(y => y != null && y.Name != null).ToList();
                         ycds.Sort((a, b) => { return (a.Name ?? "").CompareTo(b.Name ?? ""); });
-                        ClipDictComboBox.AutoCompleteCustomSource.Clear();
                         List<string> ycdlist = new List<string>();
                         foreach (var ycde in ycds)
                         {
@@ -471,9 +489,16 @@ namespace CodeWalker.Forms
                             }
                         }
                         ClipDictComboBox.AutoCompleteCustomSource.AddRange(ycdlist.ToArray());
-                        ClipDictComboBox.Text = "";
+                    }
 
+                    if (Ycd == null)
+                    {
+                        ClipDictComboBox.Text = "";
                         TrySelectClipDict();
+                    }
+                    else
+                    {
+                        ClipDictComboBox.Text = prevDictText;
                     }
                 }
                 catch
@@ -507,17 +532,148 @@ namespace CodeWalker.Forms
 
 
 
+        private static bool IsValidVector(Vector3 v)
+        {
+            return !float.IsNaN(v.X) && !float.IsNaN(v.Y) && !float.IsNaN(v.Z) &&
+                   !float.IsInfinity(v.X) && !float.IsInfinity(v.Y) && !float.IsInfinity(v.Z);
+        }
+
+        private static bool IsValidRadius(float r)
+        {
+            return !float.IsNaN(r) && !float.IsInfinity(r) && r > 0.001f;
+        }
+
+        private static bool TryGetAABBViewBounds(Vector3 bbMin, Vector3 bbMax, out Vector3 center, out float radius)
+        {
+            center = Vector3.Zero;
+            radius = 0.0f;
+            if (!IsValidVector(bbMin) || !IsValidVector(bbMax)) return false;
+            if (bbMax.X <= bbMin.X && bbMax.Y <= bbMin.Y && bbMax.Z <= bbMin.Z) return false;
+            center = (bbMin + bbMax) * 0.5f;
+            radius = (bbMax - bbMin).Length() * 0.5f;
+            return IsValidVector(center) && IsValidRadius(radius);
+        }
+
+        private static bool TryGetModelsViewBounds(DrawableBase drawable, out Vector3 center, out float radius)
+        {
+            center = Vector3.Zero;
+            radius = 0.0f;
+            var models = drawable?.DrawableModels?.High ?? drawable?.AllModels;
+            if (models == null || models.Length == 0) return false;
+
+            Vector3 min = new Vector3(float.MaxValue);
+            Vector3 max = new Vector3(float.MinValue);
+            bool any = false;
+
+            var skeleton = drawable.Skeleton;
+            var transforms = skeleton?.Transformations;
+            var pinds = skeleton?.ParentIndices;
+
+            foreach (var model in models)
+            {
+                if (model?.BoundsData == null || model.BoundsData.Length == 0) continue;
+
+                Matrix xform = Matrix.Identity;
+                bool useXform = false;
+                if (transforms != null && model.HasSkin == 0 && model.BoneIndex < transforms.Length)
+                {
+                    int bidx = model.BoneIndex;
+                    xform = transforms[bidx];
+                    xform.Column4 = Vector4.UnitW;
+                    short pind = (pinds != null && bidx < pinds.Length) ? pinds[bidx] : (short)-1;
+                    while (pind >= 0 && pind < pinds.Length)
+                    {
+                        Matrix px = (pind < transforms.Length) ? transforms[pind] : Matrix.Identity;
+                        px.Column4 = Vector4.UnitW;
+                        xform = Matrix.Multiply(xform, px);
+                        pind = pinds[pind];
+                    }
+                    useXform = true;
+                }
+
+                foreach (var aabb in model.BoundsData)
+                {
+                    var bmin = aabb.Min.XYZ();
+                    var bmax = aabb.Max.XYZ();
+                    if (!IsValidVector(bmin) || !IsValidVector(bmax)) continue;
+
+                    if (useXform)
+                    {
+                        for (int c = 0; c < 8; c++)
+                        {
+                            Vector3 corner = new Vector3(
+                                (c & 1) != 0 ? bmax.X : bmin.X,
+                                (c & 2) != 0 ? bmax.Y : bmin.Y,
+                                (c & 4) != 0 ? bmax.Z : bmin.Z);
+                            corner = xform.Multiply(corner);
+                            min = Vector3.Min(min, corner);
+                            max = Vector3.Max(max, corner);
+                        }
+                    }
+                    else
+                    {
+                        min = Vector3.Min(min, bmin);
+                        max = Vector3.Max(max, bmax);
+                    }
+                    any = true;
+                }
+            }
+
+            return any && TryGetAABBViewBounds(min, max, out center, out radius);
+        }
+
+        private static void GetDrawableViewBounds(DrawableBase drawable, Archetype archetype, out Vector3 center, out float radius)
+        {
+            center = Vector3.Zero;
+            radius = 1.0f;
+            if (drawable == null) return;
+
+            bool hasDrawableSphere = IsValidVector(drawable.BoundingCenter) && IsValidRadius(drawable.BoundingSphereRadius);
+            if (hasDrawableSphere)
+            {
+                center = drawable.BoundingCenter;
+                radius = drawable.BoundingSphereRadius;
+            }
+
+            if (archetype != null && IsValidVector(archetype.BSCenter) && IsValidRadius(archetype.BSRadius))
+            {
+                // Only override drawable bounds when drawable bounds are invalid or archetype radius isn't a degenerate tiny value
+                if (!hasDrawableSphere || archetype.BSRadius >= radius * 0.1f)
+                {
+                    center = archetype.BSCenter;
+                    radius = archetype.BSRadius;
+                    return;
+                }
+            }
+
+            if (hasDrawableSphere) return;
+
+            if (TryGetAABBViewBounds(drawable.BoundingBoxMin, drawable.BoundingBoxMax, out var boxCen, out var boxRad))
+            {
+                center = boxCen;
+                radius = boxRad;
+                return;
+            }
+
+            if (TryGetModelsViewBounds(drawable, out var mdlCen, out var mdlRad))
+            {
+                center = mdlCen;
+                radius = mdlRad;
+                return;
+            }
+
+            center = IsValidVector(drawable.BoundingCenter) ? drawable.BoundingCenter : Vector3.Zero;
+            radius = 1.0f;
+        }
+
         private void MoveCameraToView(Vector3 pos, float rad)
         {
             //move the camera to a default place where the given sphere is fully visible.
-
+            if (!IsValidVector(pos)) pos = Vector3.Zero;
+            if (float.IsNaN(rad) || float.IsInfinity(rad)) rad = 1.0f;
             rad = Math.Max(0.01f, rad);
 
-            camera.FollowEntity.Position = pos;
-            camera.TargetDistance = rad * 1.6f;
-            camera.CurrentDistance = rad * 1.6f;
-
-            camera.UpdateProj = true;
+            camera.SetFollowTarget(pos, rad * 1.6f, true);
         }
 
 
@@ -600,8 +756,7 @@ namespace CodeWalker.Forms
 
         public void SetCameraPosition(Vector3 p, float distance = 2.0f)
         {
-            Renderer.camera.FollowEntity.Position = p;
-            camera.TargetDistance = distance;
+            camera.SetFollowTarget(p, distance, false);
         }
 
         private void RenderLightSelection()
@@ -817,13 +972,7 @@ namespace CodeWalker.Forms
 
             if (ydr.Drawable != null)
             {
-                var cen = ydr.Drawable.BoundingCenter;
-                var rad = ydr.Drawable.BoundingSphereRadius;
-                if (ModelArchetype != null)
-                {
-                    cen = ModelArchetype.BSCenter;
-                    rad = ModelArchetype.BSRadius;
-                }
+                GetDrawableViewBounds(ydr.Drawable, ModelArchetype, out var cen, out var rad);
 
                 MoveCameraToView(cen, rad);
 
@@ -907,13 +1056,7 @@ namespace CodeWalker.Forms
             var dr = yft.Fragment?.Drawable;
             if (dr != null)
             {
-                var cen = dr.BoundingCenter;
-                var rad = dr.BoundingSphereRadius;
-                if (ModelArchetype != null)
-                {
-                    cen = ModelArchetype.BSCenter;
-                    rad = ModelArchetype.BSRadius;
-                }
+                GetDrawableViewBounds(dr, ModelArchetype, out var cen, out var rad);
 
                 MoveCameraToView(cen, rad);
 

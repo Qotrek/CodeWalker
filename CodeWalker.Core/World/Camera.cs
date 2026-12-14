@@ -73,6 +73,37 @@ namespace CodeWalker.World
             FollowEntity = e;
         }
 
+        /// <summary>
+        /// Thread-safely updates the follow entity position and camera target distance.
+        /// </summary>
+        public void SetFollowTarget(Vector3 position, float distance, bool immediate = true)
+        {
+            lock (syncRoot)
+            {
+                if (float.IsNaN(position.X) || float.IsNaN(position.Y) || float.IsNaN(position.Z) ||
+                    float.IsInfinity(position.X) || float.IsInfinity(position.Y) || float.IsInfinity(position.Z))
+                {
+                    position = Vector3.Zero;
+                }
+                if (float.IsNaN(distance) || float.IsInfinity(distance) || distance < 0.0001f)
+                {
+                    distance = 1.0f;
+                }
+
+                if (FollowEntity != null)
+                {
+                    FollowEntity.Position = position;
+                }
+                TargetDistance = distance;
+                if (immediate)
+                {
+                    CurrentDistance = distance;
+                    ZoomCurrentTime = ZoomTargetTime;
+                }
+                UpdateProj = true;
+            }
+        }
+
         public void Update(float elapsed)
         {
             lock (syncRoot)
