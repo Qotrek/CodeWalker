@@ -29,6 +29,8 @@ namespace CodeWalker.World
         public RpfFileEntry[] TextureFiles { get; set; } = null;
         public RpfFileEntry[] ClothFiles { get; set; } = null;
         public ClipMapEntry AnimClip { get; set; } = null;
+        public ClipMapEntry AnimStartClip { get; set; } = null; //the clip that AnimStartTime is for
+        public double AnimStartTime { get; set; } = 0; //shared by all components, otherwise the eyes/teeth/hair would be out of sync with the head
         public Expression Expression { get; set; } = null;
         public string[] DrawableNames { get; set; } = new string[12];
         public Drawable[] Drawables { get; set; } = new Drawable[12];
@@ -64,11 +66,13 @@ namespace CodeWalker.World
             Yft = null;
             Ymt = null;
             AnimClip = null;
+            AnimStartClip = null;
             for (int i = 0; i < 12; i++)
             {
                 Drawables[i] = null;
                 Textures[i] = null;
                 Expressions[i] = null;
+                Clothes[i] = null;
             }
 
 
@@ -171,6 +175,7 @@ namespace CodeWalker.World
                 Drawables[index] = null;
                 Textures[index] = null;
                 Expressions[index] = null;
+                Clothes[index] = null;
                 return;
             }
 
@@ -260,8 +265,8 @@ namespace CodeWalker.World
 
             if (d != null) Drawables[index] = d.ShallowCopy() as Drawable;
             if (t != null) Textures[index] = t;
-            if (c != null) Clothes[index] = c;
-            if (e != null) Expressions[index] = e;
+            Clothes[index] = c;
+            Expressions[index] = e;
 
             DrawableNames[index] = name;
         }

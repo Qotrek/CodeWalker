@@ -1937,7 +1937,8 @@ namespace CodeWalker.GameFiles
         public void ResetBoneTransforms()
         {
             if (Bones?.Items == null) return;
-            foreach (var bone in Bones.Items)
+            //parents need to be updated first. ped component skeletons can also have parents that are only in BonesSorted
+            foreach (var bone in (BonesSorted ?? Bones.Items))
             {
                 bone.ResetAnimTransform();
             }

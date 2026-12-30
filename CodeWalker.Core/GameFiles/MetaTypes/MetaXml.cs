@@ -2248,6 +2248,16 @@ namespace CodeWalker.GameFiles
         public static string XmlEscape(string unescaped)
         {
             if (unescaped == null) return null;
+            bool plain = true; //creating a XmlDocument is slow, so avoid that when there is nothing to escape
+            foreach (var c in unescaped)
+            {
+                if ((c < ' ') || (c > '~') || (c == '&') || (c == '<') || (c == '>') || (c == '"') || (c == '\''))
+                {
+                    plain = false;
+                    break;
+                }
+            }
+            if (plain) return unescaped;
             XmlDocument doc = new XmlDocument();
             XmlNode node = doc.CreateElement("root");
             node.InnerText = unescaped;

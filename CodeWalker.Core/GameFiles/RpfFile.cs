@@ -228,7 +228,7 @@ namespace CodeWalker.GameFiles
                 if ((e is RpfResourceFileEntry))// && string.IsNullOrEmpty(e.Name))
                 {
                     var rfe = e as RpfResourceFileEntry;
-                    rfe.IsEncrypted = rfe.NameLower.EndsWith(".ysc");//any other way to know..?
+                    rfe.IsEncrypted = rfe.NameLower.EndsWith(".ysc", StringComparison.Ordinal);//any other way to know..?
                 }
 
                 AllEntries.Add(e);
@@ -316,7 +316,7 @@ namespace CodeWalker.GameFiles
                         RpfBinaryFileEntry binentry = entry as RpfBinaryFileEntry;
 
                         var lname = binentry.NameLower;
-                        if (lname.EndsWith(".rpf") && IsValidPath(binentry.Path))
+                        if (lname.EndsWith(".rpf", StringComparison.Ordinal) && IsValidPath(binentry.Path))
                         {
                             br.BaseStream.Position = StartPos + ((long)binentry.FileOffset * 512);
 
@@ -397,7 +397,7 @@ namespace CodeWalker.GameFiles
 
                     //search all the sub resources for YSC files. (recurse!)
                     string lname = binentry.NameLower;
-                    if (lname.EndsWith(".rpf"))
+                    if (lname.EndsWith(".rpf", StringComparison.Ordinal))
                     {
                         br.BaseStream.Position = StartPos + ((long)binentry.FileOffset * 512);
 
@@ -416,7 +416,7 @@ namespace CodeWalker.GameFiles
 
                     string lname = resentry.NameLower;
 
-                    if (lname.EndsWith(".ysc"))
+                    if (lname.EndsWith(".ysc", StringComparison.Ordinal))
                     {
                         updateStatus?.Invoke("Extracting " + resentry.Name + "...");
 
@@ -762,7 +762,7 @@ namespace CodeWalker.GameFiles
                         {
                             LastError = string.Empty;
                             LastException = null;
-                            if (!entry.NameLower.EndsWith(".rpf")) //don't try to extract rpf's, they will be done separately..
+                            if (!entry.NameLower.EndsWith(".rpf", StringComparison.Ordinal)) //don't try to extract rpf's, they will be done separately..
                             {
                                 if (entry is RpfBinaryFileEntry)
                                 {
@@ -1398,7 +1398,7 @@ namespace CodeWalker.GameFiles
                 file.Path = dir.Path + "\\" + file.NameLower;
 
                 RpfBinaryFileEntry binf = file as RpfBinaryFileEntry;
-                if ((binf != null) && file.NameLower.EndsWith(".rpf"))
+                if ((binf != null) && file.NameLower.EndsWith(".rpf", StringComparison.Ordinal))
                 {
                     RpfFile childrpf = FindChildArchive(binf);
                     if (childrpf != null)

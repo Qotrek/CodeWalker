@@ -112,6 +112,7 @@ namespace CodeWalker.GameFiles
         public bool LoadVehicles = true;
         public bool LoadPeds = true;
         public bool LoadAudio = true;
+        public bool LoadMapDicts = true;//ymap/ybn/ynv lookups and map cache files - not needed for just viewing models
         private bool PreloadedMode = false;
 
         private bool GTAGen9;
@@ -979,27 +980,27 @@ namespace CodeWalker.GameFiles
                     if (entry is RpfFileEntry)
                     {
                         RpfFileEntry fentry = entry as RpfFileEntry;
-                        if (entry.NameLower.EndsWith(".ydr"))
+                        if (entry.NameLower.EndsWith(".ydr", StringComparison.Ordinal))
                         {
                             YdrDict[entry.ShortNameHash] = fentry;
                         }
-                        else if (entry.NameLower.EndsWith(".ydd"))
+                        else if (entry.NameLower.EndsWith(".ydd", StringComparison.Ordinal))
                         {
                             YddDict[entry.ShortNameHash] = fentry;
                         }
-                        else if (entry.NameLower.EndsWith(".ytd"))
+                        else if (entry.NameLower.EndsWith(".ytd", StringComparison.Ordinal))
                         {
                             YtdDict[entry.ShortNameHash] = fentry;
                         }
-                        else if (entry.NameLower.EndsWith(".yft"))
+                        else if (entry.NameLower.EndsWith(".yft", StringComparison.Ordinal))
                         {
                             YftDict[entry.ShortNameHash] = fentry;
                         }
-                        else if (entry.NameLower.EndsWith(".ycd"))
+                        else if (entry.NameLower.EndsWith(".ycd", StringComparison.Ordinal))
                         {
                             YcdDict[entry.ShortNameHash] = fentry;
                         }
-                        else if (entry.NameLower.EndsWith(".yed"))
+                        else if (entry.NameLower.EndsWith(".yed", StringComparison.Ordinal))
                         {
                             YedDict[entry.ShortNameHash] = fentry;
                         }
@@ -1014,6 +1015,8 @@ namespace CodeWalker.GameFiles
             YmapDict = new Dictionary<uint, RpfFileEntry>();
             YbnDict = new Dictionary<uint, RpfFileEntry>();
             YnvDict = new Dictionary<uint, RpfFileEntry>();
+            AllYmapsDict = new Dictionary<uint, RpfFileEntry>();
+            if (!LoadMapDicts) return;
             foreach (var rpffile in ActiveMapRpfFiles.Values) //RpfMan.BaseRpfs)
             {
                 if (rpffile.AllEntries == null) continue;
@@ -1022,17 +1025,17 @@ namespace CodeWalker.GameFiles
                     if (entry is RpfFileEntry)
                     {
                         RpfFileEntry fentry = entry as RpfFileEntry;
-                        if (entry.NameLower.EndsWith(".ymap"))
+                        if (entry.NameLower.EndsWith(".ymap", StringComparison.Ordinal))
                         {
                             //YmapDict[entry.NameHash] = fentry;
                             YmapDict[entry.ShortNameHash] = fentry;
                         }
-                        else if (entry.NameLower.EndsWith(".ybn"))
+                        else if (entry.NameLower.EndsWith(".ybn", StringComparison.Ordinal))
                         {
                             //YbnDict[entry.NameHash] = fentry;
                             YbnDict[entry.ShortNameHash] = fentry;
                         }
-                        else if (entry.NameLower.EndsWith(".ynv"))
+                        else if (entry.NameLower.EndsWith(".ynv", StringComparison.Ordinal))
                         {
                             YnvDict[entry.ShortNameHash] = fentry;
                         }
@@ -1040,7 +1043,6 @@ namespace CodeWalker.GameFiles
                 }
             }
 
-            AllYmapsDict = new Dictionary<uint, RpfFileEntry>();
             foreach (var rpffile in AllRpfs)
             {
                 if (rpffile.AllEntries == null) continue;
@@ -1049,7 +1051,7 @@ namespace CodeWalker.GameFiles
                     if (entry is RpfFileEntry)
                     {
                         RpfFileEntry fentry = entry as RpfFileEntry;
-                        if (entry.NameLower.EndsWith(".ymap"))
+                        if (entry.NameLower.EndsWith(".ymap", StringComparison.Ordinal))
                         {
                             AllYmapsDict[entry.ShortNameHash] = fentry;
                         }
@@ -1071,11 +1073,11 @@ namespace CodeWalker.GameFiles
                 foreach (RpfEntry entry in file.AllEntries)
                 {
                     //sp_manifest.ymt
-                    //if (entry.NameLower.EndsWith("zonebind.ymt")/* || entry.Name.EndsWith("vinewood.ymt")*/)
+                    //if (entry.NameLower.EndsWith("zonebind.ymt", StringComparison.Ordinal)/* || entry.Name.EndsWith("vinewood.ymt", StringComparison.Ordinal)*/)
                     //{
                     //    YmtFile ymt = GetFile<YmtFile>(entry);
                     //}
-                    if (entry.Name.EndsWith(".ymf"))// || entry.Name.EndsWith(".ymt"))
+                    if (entry.Name.EndsWith(".ymf", StringComparison.Ordinal))// || entry.Name.EndsWith(".ymt", StringComparison.Ordinal))
                     {
                         try
                         {
@@ -1211,6 +1213,7 @@ namespace CodeWalker.GameFiles
         {
             AllCacheFiles = new List<CacheDatFile>();
             YmapHierarchyDict = new Dictionary<uint, MapDataStoreNode>();
+            if (!LoadMapDicts) return;
 
 
             CacheDatFile loadCacheFile(string path, bool finalAttempt)
@@ -1299,7 +1302,7 @@ namespace CodeWalker.GameFiles
                 {
                     try
                     {
-                        if (entry.NameLower.EndsWith(".ytyp"))
+                        if (entry.NameLower.EndsWith(".ytyp", StringComparison.Ordinal))
                         {
                             AddYtypToDictionary(entry);
                         }
@@ -1399,7 +1402,7 @@ namespace CodeWalker.GameFiles
                     if (entry is RpfFileEntry fentry)
                     {
                         var p = entry.Path;
-                        if (entry.NameLower.EndsWith(".gxt2") && (p.Contains(langstr) || p.Contains(langstr2) || p.Contains(langstr3)))
+                        if (entry.NameLower.EndsWith(".gxt2", StringComparison.Ordinal) && (p.Contains(langstr) || p.Contains(langstr2) || p.Contains(langstr3)))
                         {
                             Gxt2Dict[entry.ShortNameHash] = fentry;
 
@@ -1447,7 +1450,7 @@ namespace CodeWalker.GameFiles
             {
                 foreach (var entry in rpf.AllEntries)
                 {
-                    if (entry.NameLower.EndsWith("statssetup.xml"))
+                    if (entry.NameLower.EndsWith("statssetup.xml", StringComparison.Ordinal))
                     {
                         var xml = RpfMan.GetFileXml(entry.Path);
                         if (xml == null)
@@ -1565,7 +1568,7 @@ namespace CodeWalker.GameFiles
                                 }
                                 allCarVariations.Add(cf);
                             }
-                            if (entry.NameLower.StartsWith("vehiclelayouts") && entry.NameLower.EndsWith(".meta"))
+                            if (entry.NameLower.StartsWith("vehiclelayouts") && entry.NameLower.EndsWith(".meta", StringComparison.Ordinal))
                             {
                                 var lf = RpfMan.GetFile<VehicleLayoutsFile>(entry);
                                 if (lf.Xml != null)
@@ -1643,12 +1646,13 @@ namespace CodeWalker.GameFiles
             var addPedDicts = new Action<string, MetaHash, RpfDirectoryEntry>((namel, hash, dir) =>
             {
                 Dictionary<MetaHash, RpfFileEntry> dict = null;
+                var yldname = namel + ".yld";
                 var files = dir?.Files;
                 if (files != null)
                 {
                     foreach (var file in files)
                     {
-                        if (file.NameLower == namel + ".yld")
+                        if (file.NameLower == yldname)
                         {
                             dict = ensureDict(allPedClothDicts, hash);
                             dict[file.ShortNameHash] = file;
@@ -1672,17 +1676,17 @@ namespace CodeWalker.GameFiles
                         foreach (var file in files)
                         {
                             if (file?.NameLower == null) continue;
-                            if (file.NameLower.EndsWith(".ydd"))
+                            if (file.NameLower.EndsWith(".ydd", StringComparison.Ordinal))
                             {
                                 dict = ensureDict(allPedDrwDicts, hash);
                                 dict[file.ShortNameHash] = file;
                             }
-                            else if (file.NameLower.EndsWith(".ytd"))
+                            else if (file.NameLower.EndsWith(".ytd", StringComparison.Ordinal))
                             {
                                 dict = ensureDict(allPedTexDicts, hash);
                                 dict[file.ShortNameHash] = file;
                             }
-                            else if (file.NameLower.EndsWith(".yld"))
+                            else if (file.NameLower.EndsWith(".yld", StringComparison.Ordinal))
                             {
                                 dict = ensureDict(allPedClothDicts, hash);
                                 dict[file.ShortNameHash] = file;
@@ -1733,41 +1737,52 @@ namespace CodeWalker.GameFiles
 
             var addPedFiles = new Action<IEnumerable<RpfFile>>((from) =>
             {
+                var entries = new List<RpfFileEntry>();
                 foreach (RpfFile file in from)
                 {
                     if (file.AllEntries == null) continue;
                     foreach (RpfEntry entry in file.AllEntries)
                     {
-#if !DEBUG
-                        try
-#endif
+                        if ((entry is RpfFileEntry fentry) && entry.NameLower.EndsWith(".ymt", StringComparison.Ordinal))
                         {
-                            if (entry.NameLower.EndsWith(".ymt"))
+                            if (allPeds.ContainsKey(JenkHash.GenHash(entry.GetShortNameLower())))
                             {
-                                var testname = entry.GetShortNameLower();
-                                var testhash = JenkHash.GenHash(testname);
-                                if (allPeds.ContainsKey(testhash))
-                                {
-                                    var pf = RpfMan.GetFile<PedFile>(entry);
-                                    if (pf != null)
-                                    {
-                                        allPedYmts[testhash] = pf;
-                                        addPedDicts(testname, testhash, entry.Parent);
-                                    }
-                                }
+                                entries.Add(fentry);
                             }
                         }
-#if !DEBUG
-                        catch (Exception ex)
-                        {
-                            string errstr = entry.Path + "\n" + ex.ToString();
-                            ErrorLog(errstr);
-                        }
-#endif
                     }
                 }
-            });
 
+                //extracting the files is the slow part, so do that in parallel. parsing needs to be done in order
+                var datas = new byte[entries.Count][];
+                var options = new ParallelOptions() { MaxDegreeOfParallelism = Math.Max(1, Math.Min(Environment.ProcessorCount - 1, 6)) };
+                Parallel.For(0, datas.Length, options, (i) => { datas[i] = entries[i].File.ExtractFile(entries[i]); });
+
+                for (int i = 0; i < datas.Length; i++)
+                {
+                    if (datas[i] == null) continue;
+                    var entry = entries[i];
+#if !DEBUG
+                    try
+#endif
+                    {
+                        var testname = entry.GetShortNameLower();
+                        var testhash = JenkHash.GenHash(testname);
+                        var pf = new PedFile();
+                        pf.Load(datas[i], entry);
+                        allPedYmts[testhash] = pf;
+                        addPedDicts(testname, testhash, entry.Parent);
+                    }
+#if !DEBUG
+                    catch (Exception ex)
+                    {
+                        string errstr = entry.Path + "\n" + ex.ToString();
+                        ErrorLog(errstr);
+                    }
+#endif
+                    datas[i] = null;
+                }
+            });
 
 
             addPedsFiles(rpfs);
@@ -1807,7 +1822,7 @@ namespace CodeWalker.GameFiles
                     if (entry is RpfFileEntry)
                     {
                         RpfFileEntry fentry = entry as RpfFileEntry;
-                        if (entry.NameLower.EndsWith(".rel"))
+                        if (entry.NameLower.EndsWith(".rel", StringComparison.Ordinal))
                         {
                             datrelentries[entry.NameHash] = fentry;
                         }

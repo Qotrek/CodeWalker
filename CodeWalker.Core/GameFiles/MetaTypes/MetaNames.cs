@@ -10,16 +10,24 @@ namespace CodeWalker.GameFiles
 
     public static class MetaNames
     {
+        private static readonly Dictionary<uint, string> Names = BuildNames(); //Enum.IsDefined and ToString are very slow
+
+        private static Dictionary<uint, string> BuildNames()
+        {
+            var names = new Dictionary<uint, string>();
+            foreach (MetaName name in Enum.GetValues(typeof(MetaName)))
+            {
+                if (names.ContainsKey((uint)name)) continue;
+                var str = name.ToString();
+                if (str.StartsWith("@")) str = str.Substring(1); //mainly to handle the @null entry
+                names.Add((uint)name, str);
+            }
+            return names;
+        }
+
         public static bool TryGetString(uint h, out string str)
         {
-            if (Enum.IsDefined(typeof(MetaName), h))
-            {
-                str = ((MetaName)h).ToString();
-                if (str.StartsWith("@")) str = str.Substring(1); //mainly to handle the @null entry
-                return true;
-            }
-            str = null;
-            return false;
+            return Names.TryGetValue(h, out str);
         }
     }
 

@@ -351,26 +351,14 @@ namespace CodeWalker
             GameFileCache.LoadVehicles = false;
             GameFileCache.LoadArchetypes = false;//to speed things up a little
             GameFileCache.BuildExtendedJenkIndex = false;//to speed things up a little
-            GameFileCache.DoFullStringIndex = true;//to get all global text from DLC...
+            GameFileCache.DoFullStringIndex = false;//text, audio and map data aren't used here
+            GameFileCache.LoadAudio = false;
+            GameFileCache.LoadMapDicts = false;
             GameFileCache.Init(UpdateStatus, LogError);
 
             //UpdateDlcListComboBox(gameFileCache.DlcNameList);
 
             //EnableCacheDependentUI();
-
-            UpdateGlobalPedsUI();
-
-
-            LoadWorld();
-
-
-
-            //initialised = true;
-
-            //EnableDLCModsUI();
-
-            //UpdateStatus("Ready");
-
 
             Task.Run(() => {
                 while (formopen && !IsDisposed) //renderer content loop
@@ -384,15 +372,25 @@ namespace CodeWalker
                 }
             });
 
-            while (formopen && !IsDisposed) //main asset loop
-            {
-                bool fcItemsPending = GameFileCache.ContentThreadProc();
-
-                if (!fcItemsPending)
+            var assetloop = Task.Run(() => {
+                while (formopen && !IsDisposed) //main asset loop
                 {
-                    Thread.Sleep(1); //sleep if there's nothing to do
+                    bool fcItemsPending = GameFileCache.ContentThreadProc();
+
+                    if (!fcItemsPending)
+                    {
+                        Thread.Sleep(1); //sleep if there's nothing to do
+                    }
                 }
-            }
+            });
+
+            UpdateGlobalPedsUI(); //peds can be used from here, the rest is loaded in the meantime
+
+            LoadWorld();
+
+            UpdateStatus("Ready");
+
+            assetloop.Wait();
 
             GameFileCache.Clear();
 

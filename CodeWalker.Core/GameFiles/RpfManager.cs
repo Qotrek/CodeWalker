@@ -1,4 +1,6 @@
-﻿using System;
+﻿using System.Collections.Concurrent;
+using System.Threading;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -55,41 +57,26 @@ namespace CodeWalker.GameFiles
             ModRpfDict = new Dictionary<string, RpfFile>();
             ModEntryDict = new Dictionary<string, RpfEntry>();
 
-            foreach (string rpfpath in allfiles)
+            var scanned = ScanRpfFiles(allfiles, replpath);
+
+            foreach (var rf in scanned) //needs to be done in the original order
             {
+                if (rf == null) continue; //excluded or failed
+
+                if (rf.LastException != null) //incase of corrupted rpf (or renamed NG encrypted RPF)
+                {
+                    continue;
+                }
+
                 try
                 {
-                    RpfFile rf = new RpfFile(rpfpath, rpfpath.Replace(replpath, ""));
-
-                    if (ExcludePaths != null)
-                    {
-                        bool excl = false;
-                        for (int i = 0; i < ExcludePaths.Length; i++)
-                        {
-                            if (rf.Path.StartsWith(ExcludePaths[i]))
-                            {
-                                excl = true;
-                                break;
-                            }
-                        }
-                        if (excl) continue; //skip files in exclude paths.
-                    }
-
-                    rf.ScanStructure(updateStatus, errorLog);
-
-                    if (rf.LastException != null) //incase of corrupted rpf (or renamed NG encrypted RPF)
-                    {
-                        continue;
-                    }
-
                     AddRpfFile(rf, false, false);
                 }
                 catch (Exception ex)
                 {
-                    errorLog(rpfpath + ": " + ex.ToString());
+                    errorLog(rf.FilePath + ": " + ex.ToString());
                 }
             }
-
             if (buildIndex)
             {
                 updateStatus("Building jenkindex...");
@@ -99,6 +86,60 @@ namespace CodeWalker.GameFiles
             updateStatus("Scan complete");
 
             IsInited = true;
+        }
+
+        private RpfFile[] ScanRpfFiles(string[] allfiles, string replpath)
+        {
+            //scan the RPF files in parallel, since most of the time is spent on decrypting their headers.
+            //callbacks are only used on the calling thread, since they could be waiting for the UI thread.
+            var scanned = new RpfFile[allfiles.Length];
+            var errors = new ConcurrentQueue<string>();
+            var status = "Scanning...";
+            var options = new ParallelOptions() { MaxDegreeOfParallelism = Math.Max(1, Math.Min(Environment.ProcessorCount - 1, 6)) };
+
+            var task = Task.Run(() => Parallel.For(0, allfiles.Length, options, (i) =>
+            {
+                var rpfpath = allfiles[i];
+                try
+                {
+                    RpfFile rf = new RpfFile(rpfpath, rpfpath.Replace(replpath, ""));
+
+                    if (ExcludePaths != null)
+                    {
+                        foreach (var path in ExcludePaths)
+                        {
+                            if (rf.Path.StartsWith(path)) return; //skip files in exclude paths.
+                        }
+                    }
+
+                    rf.ScanStructure((s) => Volatile.Write(ref status, s), errors.Enqueue);
+
+                    scanned[i] = rf;
+                }
+                catch (Exception ex)
+                {
+                    errors.Enqueue(rpfpath + ": " + ex.ToString());
+                }
+            }));
+
+            string laststatus = null;
+            bool done;
+            do
+            {
+                done = task.Wait(50);
+                var newstatus = Volatile.Read(ref status);
+                if (newstatus != laststatus)
+                {
+                    UpdateStatus?.Invoke(newstatus);
+                    laststatus = newstatus;
+                }
+                while (errors.TryDequeue(out var error))
+                {
+                    ErrorLog?.Invoke(error);
+                }
+            } while (!done);
+
+            return scanned;
         }
 
         public void Init(List<RpfFile> allRpfs, bool gen9)
@@ -134,7 +175,7 @@ namespace CodeWalker.GameFiles
 
         private void AddRpfFile(RpfFile file, bool isdlc, bool ismod)
         {
-            isdlc = isdlc || (file.NameLower == "update.rpf") || (file.NameLower.StartsWith("dlc") && file.NameLower.EndsWith(".rpf"));
+            isdlc = isdlc || (file.NameLower == "update.rpf") || (file.NameLower.StartsWith("dlc") && file.NameLower.EndsWith(".rpf", StringComparison.Ordinal));
             ismod = ismod || (file.Path.StartsWith("mods\\"));
 
             if (file.AllEntries != null)
@@ -384,16 +425,16 @@ namespace CodeWalker.GameFiles
                         }
                         if (BuildExtendedJenkIndex)
                         {
-                            if (nlow.EndsWith(".ydr"))// || nlow.EndsWith(".yft")) //do yft's get lods?
+                            if (nlow.EndsWith(".ydr", StringComparison.Ordinal))// || nlow.EndsWith(".yft", StringComparison.Ordinal)) //do yft's get lods?
                             {
                                 var sname = nlow.Substring(0, nlow.Length - 4);
                                 JenkIndex.Ensure(sname + "_lod");
                                 JenkIndex.Ensure(sname + "_loda");
                                 JenkIndex.Ensure(sname + "_lodb");
                             }
-                            if (nlow.EndsWith(".ydd"))
+                            if (nlow.EndsWith(".ydd", StringComparison.Ordinal))
                             {
-                                if (nlow.EndsWith("_children.ydd"))
+                                if (nlow.EndsWith("_children.ydd", StringComparison.Ordinal))
                                 {
                                     var strn = nlow.Substring(0, nlow.Length - 13);
                                     JenkIndex.Ensure(strn);
@@ -420,11 +461,11 @@ namespace CodeWalker.GameFiles
                                     }
                                 }
                             }
-                            if (nlow.EndsWith(".sps"))
+                            if (nlow.EndsWith(".sps", StringComparison.Ordinal))
                             {
                                 JenkIndex.Ensure(nlow);//for shader preset filename hashes!
                             }
-                            if (nlow.EndsWith(".awc")) //create audio container path hashes...
+                            if (nlow.EndsWith(".awc", StringComparison.Ordinal)) //create audio container path hashes...
                             {
                                 string[] parts = entry.Path.Split('\\');
                                 int pl = parts.Length;
@@ -444,7 +485,7 @@ namespace CodeWalker.GameFiles
                                     JenkIndex.Ensure(hpath);
                                 }
                             }
-                            if (nlow.EndsWith(".nametable"))
+                            if (nlow.EndsWith(".nametable", StringComparison.Ordinal))
                             {
                                 RpfBinaryFileEntry binfe = entry as RpfBinaryFileEntry;
                                 if (binfe != null)

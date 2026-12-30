@@ -3189,7 +3189,7 @@ namespace CodeWalker.Rendering
             return res;
         }
 
-        public bool RenderDrawable(DrawableBase drawable, Archetype arche, YmapEntityDef entity, uint txdHash = 0, TextureDictionary txdExtra = null, Texture diffOverride = null, ClipMapEntry animClip = null, ClothInstance cloth = null, Expression expr = null)
+        public bool RenderDrawable(DrawableBase drawable, Archetype arche, YmapEntityDef entity, uint txdHash = 0, TextureDictionary txdExtra = null, Texture diffOverride = null, ClipMapEntry animClip = null, ClothInstance cloth = null, Expression expr = null, double animStartTime = -1)
         {
             //enqueue a single drawable for rendering.
 
@@ -3209,6 +3209,10 @@ namespace CodeWalker.Rendering
                 rndbl.ClipMapEntry = animClip;
                 rndbl.ClipDict = animClip.Clip?.Ycd;
                 rndbl.HasAnims = true;
+                if (animStartTime >= 0)
+                {
+                    rndbl.AnimStartTime = animStartTime; //keep in sync with other drawables using the same skeleton
+                }
             }
             else if ((arche == null) && (rndbl.ClipMapEntry != null))
             {
@@ -3517,6 +3521,12 @@ namespace CodeWalker.Rendering
                 }
 
 
+                if (ped.AnimStartClip != ped.AnimClip)
+                {
+                    ped.AnimStartClip = ped.AnimClip;
+                    ped.AnimStartTime = currentRealTime;
+                }
+
                 var vi = ped.Ymt?.VariationInfo;
                 if (vi != null)
                 {
@@ -3583,7 +3593,7 @@ namespace CodeWalker.Rendering
 
             if (drawFlag)
             {
-                RenderDrawable(drawable, null, ped.RenderEntity, 0, td, texture, ac, cloth, expr);
+                RenderDrawable(drawable, null, ped.RenderEntity, 0, td, texture, ac, cloth, expr, ped.AnimStartTime);
             }
 
 
