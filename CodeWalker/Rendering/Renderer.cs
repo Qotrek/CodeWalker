@@ -604,6 +604,10 @@ namespace CodeWalker.Rendering
             if (shaders != null)
             {
                 shaders.SetGlobalLightParams(globalLights);
+                if (context != null && shaders.Basic != null && shaders.Basic.ReflectionsEnable)
+                {
+                    shaders.Basic.UpdateDefaultEnvCubemap(context, globalLights, weather);
+                }
             }
 
         }

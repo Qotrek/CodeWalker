@@ -880,6 +880,11 @@ namespace CodeWalker.Rendering
         public ClipMapEntry ClipMapEntryUV = null;
         public bool isHair = false;
         public bool disableRendering = false;
+        public float reflectivePower { get; set; } = 0.0f;
+        public bool HasReflection { get; set; } = false;
+        public bool UseCubemapReflection { get; set; } = false;
+        public bool IsGlassReflection { get; set; } = false;
+        public bool IsMirrorReflection { get; set; } = false;
 
         public Matrix3_s[] BoneTransforms = null;
 
@@ -966,7 +971,6 @@ namespace CodeWalker.Rendering
                         EnableWind = true;
                         break;
                     case 1332909972://{normal_spec_emissive.sps}
-                    case 2072061694://{normal_spec_reflect_emissivenight.sps}
                     case 2635608835://{emissive.sps}
                     case 443538781://{emissive_clip.sps}
                     case 2049580179://{emissive_speclum.sps}
@@ -974,7 +978,6 @@ namespace CodeWalker.Rendering
                     case 1434302180://{emissivenight.sps}
                     case 1897917258://{emissivenight_geomnightonly.sps}
                     case 140448747://{emissivestrong.sps}
-                    case 1436689415://{normal_spec_reflect_emissivenight_alpha.sps}
                     case 179247185://{emissive_alpha.sps}
                     case 1314864030://{emissive_alpha_tnt.sps}
                     case 1478174766://{emissive_additive_alpha.sps}
@@ -988,6 +991,11 @@ namespace CodeWalker.Rendering
                     case 2698880237://{decal_emissivenight_only.sps}
                         IsEmissive = true;
                         break;
+                    case 2072061694://{normal_spec_reflect_emissivenight.sps}
+                    case 1436689415://{normal_spec_reflect_emissivenight_alpha.sps}
+                        IsEmissive = true;
+                        HasReflection = true;
+                        break;
                     case 3880384844://{decal_spec_only.sps}
                     case 341123999://{decal_normal_only.sps}
                     case 600733812://{decal_amb_only.sps}
@@ -995,6 +1003,50 @@ namespace CodeWalker.Rendering
                         break;
                     case 100720695://{ped_hair_spiked.sps}
                         isHair = true;
+                        break;
+                    case 3634763545://{reflect.sps}
+                    case 181295180://{reflect_alpha.sps}
+                    case 2457676400://{reflect_decal.sps}
+                    case 1685791092://{normal_reflect.sps}
+                    case 763839200://{normal_reflect_alpha.sps}
+                    case 873285799://{spec_reflect.sps}
+                    case 2116642565://{spec_reflect_alpha.sps}
+                    case 3717415672://{spec_reflect_decal.sps}
+                    case 3424303599://{normal_spec_reflect.sps}
+                    case 1086592620://{normal_spec_reflect_alpha.sps}
+                        HasReflection = true;
+                        break;
+                    case 1921045653://{cubemap_reflect.sps}
+                    case 155923211://{gta_cubemap_reflect.sps}
+                    case 2626821864://{normal_cubemap_reflect.sps}
+                    case 215706235://{gta_normal_cubemap_reflect.sps}
+                    case 3564197994://{normal_spec_cubemap_reflect.sps}
+                    case 4122028262://{gta_normal_spec_cubemap_reflect.sps}
+                    case 3274951810://{vehicle_paint1.sps}
+                    case 1009159769://{vehicle_paint2.sps}
+                    case 2045642561://{vehicle_paint3.sps}
+                    case 4262329590://{vehicle_paint4.sps}
+                        HasReflection = true;
+                        UseCubemapReflection = true;
+                        break;
+                    case 1520288031://{glass_reflect.sps}
+                    case 2866652360://{glass_normal_spec_reflect.sps}
+                        HasReflection = true;
+                        IsGlassReflection = true;
+                        break;
+                    case 1263059426://{glass_env.sps}
+                    case 2800545026://{glass_pv_env.sps}
+                    case 3096299666://{vehicle_vehglass.sps}
+                        HasReflection = true;
+                        UseCubemapReflection = true;
+                        IsGlassReflection = true;
+                        break;
+                    case 1658580369://{mirror_default.sps}
+                    case 129155404://{mirror_crack.sps}
+                    case 2706821972://{mirror_decal.sps}
+                        HasReflection = true;
+                        UseCubemapReflection = true;
+                        IsMirrorReflection = true;
                         break;
                 }
 
@@ -1044,6 +1096,13 @@ namespace CodeWalker.Rendering
                                 break;
                             case ShaderParamNames.specularFresnel: //float
                                 specularFresnel= ((Vector4)param.Data).X;
+                                break;
+                            case ShaderParamNames.reflectivePower: //float
+                                reflectivePower = ((Vector4)param.Data).X;
+                                HasReflection = true;
+                                break;
+                            case ShaderParamNames.EnvironmentSampler:
+                                HasReflection = true;
                                 break;
                             case ShaderParamNames.WindGlobalParams:
                             case ShaderParamNames.umGlobalOverrideParams:
@@ -1264,6 +1323,7 @@ namespace CodeWalker.Rendering
         public string Name { get; private set; }
         public Texture2D Texture2D { get; set; }
         public ShaderResourceView ShaderResourceView { get; set; }
+        public bool IsCubemap { get; private set; } = false;
 
 
         public override void Init(Texture tex)
@@ -1291,53 +1351,108 @@ namespace CodeWalker.Rendering
                     int rowpitch, slicepitch;
                     var totlength = Key.Data.FullData.Length;
                     int pxsize = TextureFormats.ByteSize(Key.Format); // SharpDX.DXGI.FormatHelper.SizeOfInBytes(desc.Format);
-
-                    //get databoxes for mips
-                    int offset = 0;
-                    int level = 1;
-                    List<DataBox> boxes = new List<DataBox>();
-                    for (int i = 0; i < mips; i++)
-                    {
-                        if (offset >= totlength) break; //only load as many mips as there are..
-
-                        var mipw = width / level;
-                        var miph = height / level;
-
-                        TextureFormats.ComputePitch(format, mipw, miph, out rowpitch, out slicepitch, 0);
-                        var mipbox = new DataBox(stream.DataPointer + offset, rowpitch, slicepitch);
-                        boxes.Add(mipbox);
-
-                        offset += slicepitch;
-                        level *= 2;
-                    }
-                    mips = boxes.Count;
-
-
-                    //single mip..
-                    //TextureFormats.ComputePitch(format, width, height, out rowpitch, out slicepitch, 0);
-                    //var box = new DataBox(stream.DataPointer, rowpitch, slicepitch);
-
-
-                    var desc = new Texture2DDescription()
-                    {
-                        ArraySize = 1,
-                        BindFlags = BindFlags.ShaderResource,
-                        CpuAccessFlags = CpuAccessFlags.None,
-                        Format = format,
-                        Height = Key.Height,
-                        MipLevels = mips,//Texture.Levels,
-                        OptionFlags = ResourceOptionFlags.None,
-                        SampleDescription = new SharpDX.DXGI.SampleDescription(1, 0),
-                        Usage = ResourceUsage.Default,
-                        Width = Key.Width
-                    };
-
+                    bool isCube = (Key.Depth == 6) || (Key.G9_Dimension == TextureDimensionG9.TextureCube);
 
                     try
                     {
-                        //Texture2D = new Texture2D(device, desc, new[] { box }); //single mip
-                        Texture2D = new Texture2D(device, desc, boxes.ToArray()); //multiple mips
-                        ShaderResourceView = new ShaderResourceView(device, Texture2D);
+                        if (isCube && mips > 0)
+                        {
+                            List<DataBox> cubeBoxes = new List<DataBox>();
+                            int offset = 0;
+                            int validMips = 0;
+                            int testLevel = 1;
+                            int singleFaceSize = 0;
+                            for (int i = 0; i < mips; i++)
+                            {
+                                TextureFormats.ComputePitch(format, Math.Max(1, width / testLevel), Math.Max(1, height / testLevel), out rowpitch, out slicepitch, 0);
+                                if (singleFaceSize + slicepitch > totlength / 6) break;
+                                singleFaceSize += slicepitch;
+                                validMips++;
+                                testLevel *= 2;
+                            }
+                            if (validMips > 0)
+                            {
+                                for (int face = 0; face < 6; face++)
+                                {
+                                    int level = 1;
+                                    for (int i = 0; i < validMips; i++)
+                                    {
+                                        TextureFormats.ComputePitch(format, Math.Max(1, width / level), Math.Max(1, height / level), out rowpitch, out slicepitch, 0);
+                                        cubeBoxes.Add(new DataBox(stream.DataPointer + offset, rowpitch, slicepitch));
+                                        offset += slicepitch;
+                                        level *= 2;
+                                    }
+                                }
+                                var cubeDesc = new Texture2DDescription()
+                                {
+                                    ArraySize = 6,
+                                    BindFlags = BindFlags.ShaderResource,
+                                    CpuAccessFlags = CpuAccessFlags.None,
+                                    Format = format,
+                                    Height = Key.Height,
+                                    MipLevels = validMips,
+                                    OptionFlags = ResourceOptionFlags.TextureCube,
+                                    SampleDescription = new SharpDX.DXGI.SampleDescription(1, 0),
+                                    Usage = ResourceUsage.Default,
+                                    Width = Key.Width
+                                };
+                                Texture2D = new Texture2D(device, cubeDesc, cubeBoxes.ToArray());
+                                var srvDesc = new ShaderResourceViewDescription()
+                                {
+                                    Format = format,
+                                    Dimension = ShaderResourceViewDimension.TextureCube,
+                                    TextureCube = new ShaderResourceViewDescription.TextureCubeResource()
+                                    {
+                                        MipLevels = validMips,
+                                        MostDetailedMip = 0
+                                    }
+                                };
+                                ShaderResourceView = new ShaderResourceView(device, Texture2D, srvDesc);
+                                IsCubemap = true;
+                            }
+                        }
+
+                        if (Texture2D == null)
+                        {
+                            //get databoxes for mips
+                            int offset = 0;
+                            int level = 1;
+                            List<DataBox> boxes = new List<DataBox>();
+                            for (int i = 0; i < mips; i++)
+                            {
+                                if (offset >= totlength) break; //only load as many mips as there are..
+
+                                var mipw = width / level;
+                                var miph = height / level;
+
+                                TextureFormats.ComputePitch(format, mipw, miph, out rowpitch, out slicepitch, 0);
+                                var mipbox = new DataBox(stream.DataPointer + offset, rowpitch, slicepitch);
+                                boxes.Add(mipbox);
+
+                                offset += slicepitch;
+                                level *= 2;
+                            }
+                            mips = boxes.Count;
+
+                            var desc = new Texture2DDescription()
+                            {
+                                ArraySize = 1,
+                                BindFlags = BindFlags.ShaderResource,
+                                CpuAccessFlags = CpuAccessFlags.None,
+                                Format = format,
+                                Height = Key.Height,
+                                MipLevels = mips,//Texture.Levels,
+                                OptionFlags = ResourceOptionFlags.None,
+                                SampleDescription = new SharpDX.DXGI.SampleDescription(1, 0),
+                                Usage = ResourceUsage.Default,
+                                Width = Key.Width
+                            };
+
+                            //Texture2D = new Texture2D(device, desc, new[] { box }); //single mip
+                            Texture2D = new Texture2D(device, desc, boxes.ToArray()); //multiple mips
+                            ShaderResourceView = new ShaderResourceView(device, Texture2D);
+                            IsCubemap = false;
+                        }
                     }
                     catch //(Exception ex)
                     {

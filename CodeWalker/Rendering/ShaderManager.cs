@@ -1132,6 +1132,7 @@ namespace CodeWalker.Rendering
                     case 3424303599://{normal_spec_reflect.sps}
                     case 2072061694://{normal_spec_reflect_emissivenight.sps}
                     case 3564197994://{normal_spec_cubemap_reflect.sps}
+                    case 4122028262://{gta_normal_spec_cubemap_reflect.sps}
                     case 1808536605://{normal_detail.sps}
                     case 557170358://{normal_detail_dpm.sps}
                     case 3420295952://{normal_diffspec.sps}
@@ -1145,6 +1146,9 @@ namespace CodeWalker.Rendering
                     case 3362038760://{normal_terrain_wet.sps}
                     case 1685791092://{normal_reflect.sps}
                     case 2626821864://{normal_cubemap_reflect.sps}
+                    case 215706235://{gta_normal_cubemap_reflect.sps}
+                    case 1921045653://{cubemap_reflect.sps}
+                    case 155923211://{gta_cubemap_reflect.sps}
                     case 2635608835://{emissive.sps}
                     case 443538781://{emissive_clip.sps}
                     case 2049580179://{emissive_speclum.sps}

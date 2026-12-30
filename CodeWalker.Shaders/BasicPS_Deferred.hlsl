@@ -150,6 +150,32 @@ PS_OUTPUT main(VS_OUTPUT input)
 
         spec.xy = sqrt(r3.xy);
         spec.z = r0.z;
+
+        if (EnableEnvMap > 0)
+        {
+            float3 incident = normalize(input.CamRelPos);
+            float envMask = 1.0;
+            float envRoughness = EnvMapGloss;
+            if (EnableSpecMap != 0)
+            {
+                float maskDot = dot(sv.xyz, specMapIntMask);
+                if (dot(specMapIntMask, specMapIntMask) < 0.0001) maskDot = sv.x;
+                envMask = (EnvMapMode == 2) ? 1.0 : saturate(maskDot * 1.15);
+                if (EnvMapMode != 2 && specularFalloffMult > 0.0)
+                {
+                    envRoughness = 1.0 - saturate((sv.w * specularFalloffMult) / 350.0);
+                }
+            }
+            float3 envRefl = SampleEnvironmentReflection(incident, norm, EnableEnvMap, ReflectivePower, EnvMapMode, envRoughness, envMask, specularFresnel, 1.0, 0.5);
+            if (EnvMapMode == 2)
+            {
+                c.rgb = lerp(c.rgb, envRefl, saturate(ReflectivePower));
+            }
+            else
+            {
+                c.rgb += envRefl * 0.75;
+            }
+        }
         
     }
 

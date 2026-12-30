@@ -76,6 +76,10 @@ namespace CodeWalker.Rendering
         public float wetnessMultiplier;
         public uint SpecOnly;
         public Vector4 TextureAlphaMask;
+        public uint EnableEnvMap;//0=off, 1=2D GTA spherical, 2=TextureCube, 3=2D equirectangular pano
+        public float ReflectivePower;
+        public uint EnvMapMode;//0=standard, 1=glass, 2=mirror
+        public float EnvMapGloss;//0=sharp mip0, 1=rough max mip
     }
     public struct BasicShaderInstGlobalMatrix
     {
@@ -160,6 +164,17 @@ namespace CodeWalker.Rendering
         SamplerState texsampleranis;
         SamplerState texsamplertnt;
         SamplerState texsamplertntyft;
+        SamplerState envsampler;
+        Device deviceRef;
+        Texture2D defaultEnvCubeTex;
+        ShaderResourceView defaultEnvCubeSRV;
+        Vector3 lastEnvSunDir = new Vector3(0, 0, -999);
+        Vector3 lastEnvZenith = Vector3.Zero;
+        Vector3 lastEnvHorizon = Vector3.Zero;
+        Vector3 lastEnvGround = Vector3.Zero;
+        bool defaultEnvCubeInited = false;
+        const int EnvCubeSize = 128;
+        const int EnvCubeMips = 6;
         UnitCube cube; //for collision box render
         UnitSphere sphere; //for collision sphere render
         UnitCapsule capsule; //for collision capsule render
@@ -176,6 +191,8 @@ namespace CodeWalker.Rendering
         public ShaderParamNames RenderTextureSampler = ShaderParamNames.DiffuseSampler;
         public bool SpecularEnable = true;
         public bool Deferred = false;
+        public bool ReflectionsEnable = true;
+        public bool ForceGtaCubemap = false;
 
         Matrix3_s[] defaultBoneMatrices;
         bool defaultBoneMatricesBound = false;
@@ -184,6 +201,7 @@ namespace CodeWalker.Rendering
 
         public BasicShader(Device device)
         {
+            deviceRef = device;
             byte[] vspnctbytes = PathUtil.ReadAllBytes("Shaders\\BasicVS_PNCT.cso");
             byte[] vspncttbytes = PathUtil.ReadAllBytes("Shaders\\BasicVS_PNCTT.cso");
             byte[] vspnctttbytes = PathUtil.ReadAllBytes("Shaders\\BasicVS_PNCTTT.cso");
@@ -349,6 +367,27 @@ namespace CodeWalker.Rendering
                 MinimumLod = 0,
                 MipLodBias = 0,
             });
+            envsampler = new SamplerState(device, new SamplerStateDescription()
+            {
+                AddressU = TextureAddressMode.Wrap,
+                AddressV = TextureAddressMode.Clamp,
+                AddressW = TextureAddressMode.Clamp,
+                BorderColor = Color.Black,
+                ComparisonFunction = Comparison.Always,
+                Filter = Filter.MinMagMipLinear,
+                MaximumAnisotropy = 1,
+                MaximumLod = float.MaxValue,
+                MinimumLod = 0,
+                MipLodBias = 0,
+            });
+
+            // Initialize default GTA V Los Santos style environment cubemap immediately (works even without GameFileCache)
+            InitDefaultEnvCubemap(
+                Vector3.Normalize(new Vector3(0.45f, -0.55f, 0.70f)),
+                new Vector3(0.20f, 0.44f, 0.78f),
+                new Vector3(0.76f, 0.84f, 0.92f),
+                new Vector3(0.22f, 0.21f, 0.20f),
+                new Vector3(1.0f, 0.95f, 0.85f));
 
 
             cube = new UnitCube(device, vsboxbytes, false, false, true);
@@ -363,6 +402,338 @@ namespace CodeWalker.Rendering
                 defaultBoneMatrices[i].Row2 = Vector4.UnitY;
                 defaultBoneMatrices[i].Row3 = Vector4.UnitZ;
             }
+        }
+
+        private static Vector3 GetCubeFaceDir(int face, float u, float v)
+        {
+            // Standard D3D11 cubemap basis (+Y is up). GTA world is Z-up, sampled via refl.xzy.
+            Vector3 d;
+            switch (face)
+            {
+                case 0: d = new Vector3(1.0f, -v, -u); break;  // +X
+                case 1: d = new Vector3(-1.0f, -v, u); break;  // -X
+                case 2: d = new Vector3(u, 1.0f, v); break;    // +Y (sky/zenith)
+                case 3: d = new Vector3(u, -1.0f, -v); break;  // -Y (ground)
+                case 4: d = new Vector3(u, -v, 1.0f); break;   // +Z
+                default: d = new Vector3(-u, -v, -1.0f); break;// -Z
+            }
+            return Vector3.Normalize(d);
+        }
+
+        private static byte FloatToByte(float v)
+        {
+            if (v <= 0.0f) return 0;
+            if (v >= 1.0f) return 255;
+            return (byte)(v * 255.0f + 0.5f);
+        }
+
+        private static float Hash2D(float x, float y)
+        {
+            float s = (float)Math.Sin(x * 127.1 + y * 311.7) * 43758.5453f;
+            return s - (float)Math.Floor(s);
+        }
+
+        private static float ValueNoise2D(float x, float y)
+        {
+            float ix = (float)Math.Floor(x);
+            float iy = (float)Math.Floor(y);
+            float fx = x - ix;
+            float fy = y - iy;
+            float ux = fx * fx * (3.0f - 2.0f * fx);
+            float uy = fy * fy * (3.0f - 2.0f * fy);
+            float a = Hash2D(ix, iy);
+            float b = Hash2D(ix + 1.0f, iy);
+            float c = Hash2D(ix, iy + 1.0f);
+            float d = Hash2D(ix + 1.0f, iy + 1.0f);
+            return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+        }
+
+        private static float FbmClouds(float x, float y)
+        {
+            float v = 0.0f;
+            float amp = 0.5f;
+            float freq = 1.0f;
+            for (int i = 0; i < 4; i++)
+            {
+                v += amp * ValueNoise2D(x * freq, y * freq);
+                freq *= 2.05f;
+                amp *= 0.5f;
+            }
+            return v;
+        }
+
+        private static byte[][] BuildEnvCubemapData(Vector3 sunDirWorld, Vector3 zenithCol, Vector3 horizonCol, Vector3 groundCol, Vector3 sunCol)
+        {
+            // Map GTA Z-up sunDir to D3D cubemap Y-up space via .xzy
+            Vector3 sunDirCube = Vector3.Normalize(new Vector3(sunDirWorld.X, sunDirWorld.Z, sunDirWorld.Y));
+            float sunElev = Math.Max(0.0f, sunDirCube.Y);
+            float dayFactor = Math.Max(0.08f, Math.Min(1.0f, (sunDirCube.Y + 0.15f) / 0.65f));
+            Vector3 cloudCol = Vector3.Lerp(new Vector3(0.45f, 0.42f, 0.48f), new Vector3(0.96f, 0.96f, 0.94f), dayFactor);
+            Vector3 skylineCol = Vector3.Lerp(groundCol * 0.65f, horizonCol * 0.48f, 0.45f);
+            Vector3 windowGlowCol = new Vector3(0.95f, 0.85f, 0.65f) * (dayFactor < 0.35f ? 0.55f : 0.0f);
+
+            int subCount = 6 * EnvCubeMips;
+            byte[][] subresources = new byte[subCount][];
+
+            for (int face = 0; face < 6; face++)
+            {
+                int w = EnvCubeSize;
+                int h = EnvCubeSize;
+                byte[] mip0 = new byte[w * h * 4];
+
+                for (int y = 0; y < h; y++)
+                {
+                    float v = ((y + 0.5f) / h) * 2.0f - 1.0f;
+                    for (int x = 0; x < w; x++)
+                    {
+                        float u = ((x + 0.5f) / w) * 2.0f - 1.0f;
+                        Vector3 d = GetCubeFaceDir(face, u, v);
+                        Vector3 col;
+
+                        if (d.Y >= 0.0f)
+                        {
+                            // Upper hemisphere: horizon -> zenith gradient
+                            float t = (float)Math.Pow(Math.Min(1.0f, d.Y), 0.55);
+                            col = Vector3.Lerp(horizonCol, zenithCol, t);
+
+                            // Subtle procedural Los Santos scattered clouds
+                            if (d.Y > 0.04f)
+                            {
+                                float invY = 1.0f / (d.Y + 0.25f);
+                                float cNoise = FbmClouds(d.X * invY * 1.6f + 3.1f, d.Z * invY * 1.6f - 1.7f);
+                                float cMask = Math.Max(0.0f, Math.Min(1.0f, (cNoise - 0.50f) * 3.8f));
+                                cMask *= Math.Min(1.0f, (d.Y - 0.04f) * 4.5f) * Math.Min(1.0f, (1.0f - d.Y * 0.35f));
+                                col = Vector3.Lerp(col, cloudCol, cMask * 0.55f);
+                            }
+
+                            // Subtle distant Los Santos skyline silhouette along the horizon
+                            float az = (float)Math.Atan2(d.Z, d.X);
+                            float bldg = (float)(Math.Sin(az * 7.0) * 0.3 + Math.Sin(az * 19.0 + 1.2) * 0.25 + Math.Sin(az * 37.0 + 2.7) * 0.2);
+                            float cityHeight = Math.Max(0.0f, 0.03f + 0.06f * (bldg * 0.5f + 0.5f));
+                            // Slightly taller downtown cluster in one direction
+                            float downtown = Math.Max(0.0f, (float)Math.Cos(az - 0.8));
+                            cityHeight += (float)Math.Pow(downtown, 4.0) * 0.09f * (0.6f + 0.4f * (float)Math.Sin(az * 43.0));
+                            if (d.Y < cityHeight)
+                            {
+                                float shade = 0.85f + 0.15f * (float)Math.Sin(az * 51.0);
+                                col = skylineCol * shade;
+                                if (windowGlowCol.X > 0.01f && Hash2D((float)Math.Floor(az * 80.0f), (float)Math.Floor(d.Y * 120.0f)) > 0.72f)
+                                {
+                                    col += windowGlowCol * 0.4f;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            // Lower hemisphere: asphalt/concrete ground bounce with subtle horizon fog fade
+                            float t = (float)Math.Pow(Math.Min(1.0f, -d.Y), 0.45);
+                            float n = (ValueNoise2D(d.X * 6.0f, d.Z * 6.0f) - 0.5f) * 0.12f;
+                            Vector3 g = groundCol * (1.0f + n);
+                            col = Vector3.Lerp(horizonCol * 0.58f, g, t);
+                        }
+
+                        // Sun halo + crisp disc aligned to current sun direction
+                        float sunDot = Math.Max(0.0f, Vector3.Dot(d, sunDirCube));
+                        if (sunElev >= 0.0f)
+                        {
+                            float halo = (float)Math.Pow(sunDot, 12.0) * 0.35f + (float)Math.Pow(sunDot, 64.0) * 0.55f;
+                            float disc = (float)Math.Pow(sunDot, 900.0) * 1.4f;
+                            col += sunCol * (halo + disc) * dayFactor;
+                        }
+
+                        int idx = (y * w + x) * 4;
+                        mip0[idx + 0] = FloatToByte(col.X);
+                        mip0[idx + 1] = FloatToByte(col.Y);
+                        mip0[idx + 2] = FloatToByte(col.Z);
+                        mip0[idx + 3] = 255;
+                    }
+                }
+
+                subresources[face * EnvCubeMips + 0] = mip0;
+
+                // Generate mip chain with 2x2 box filter for smooth roughness reflections
+                byte[] prev = mip0;
+                int pw = w;
+                int ph = h;
+                for (int mip = 1; mip < EnvCubeMips; mip++)
+                {
+                    int mw = Math.Max(1, pw / 2);
+                    int mh = Math.Max(1, ph / 2);
+                    byte[] cur = new byte[mw * mh * 4];
+                    for (int my = 0; my < mh; my++)
+                    {
+                        for (int mx = 0; mx < mw; mx++)
+                        {
+                            int r = 0, g = 0, b = 0;
+                            for (int dy = 0; dy < 2; dy++)
+                            {
+                                for (int dx = 0; dx < 2; dx++)
+                                {
+                                    int sx = Math.Min(pw - 1, mx * 2 + dx);
+                                    int sy = Math.Min(ph - 1, my * 2 + dy);
+                                    int sidx = (sy * pw + sx) * 4;
+                                    r += prev[sidx + 0];
+                                    g += prev[sidx + 1];
+                                    b += prev[sidx + 2];
+                                }
+                            }
+                            int didx = (my * mw + mx) * 4;
+                            cur[didx + 0] = (byte)(r >> 2);
+                            cur[didx + 1] = (byte)(g >> 2);
+                            cur[didx + 2] = (byte)(b >> 2);
+                            cur[didx + 3] = 255;
+                        }
+                    }
+                    subresources[face * EnvCubeMips + mip] = cur;
+                    prev = cur;
+                    pw = mw;
+                    ph = mh;
+                }
+            }
+
+            return subresources;
+        }
+
+        private void InitDefaultEnvCubemap(Vector3 sunDirWorld, Vector3 zenithCol, Vector3 horizonCol, Vector3 groundCol, Vector3 sunCol)
+        {
+            if (deviceRef == null) return;
+            try
+            {
+                byte[][] data = BuildEnvCubemapData(sunDirWorld, zenithCol, horizonCol, groundCol, sunCol);
+                DataBox[] boxes = new DataBox[data.Length];
+                System.Runtime.InteropServices.GCHandle[] pins = new System.Runtime.InteropServices.GCHandle[data.Length];
+                try
+                {
+                    for (int face = 0; face < 6; face++)
+                    {
+                        int mw = EnvCubeSize;
+                        for (int mip = 0; mip < EnvCubeMips; mip++)
+                        {
+                            int idx = face * EnvCubeMips + mip;
+                            pins[idx] = System.Runtime.InteropServices.GCHandle.Alloc(data[idx], System.Runtime.InteropServices.GCHandleType.Pinned);
+                            int rowPitch = Math.Max(1, mw) * 4;
+                            int slicePitch = rowPitch * Math.Max(1, mw);
+                            boxes[idx] = new DataBox(pins[idx].AddrOfPinnedObject(), rowPitch, slicePitch);
+                            mw = Math.Max(1, mw / 2);
+                        }
+                    }
+
+                    var desc = new Texture2DDescription()
+                    {
+                        Width = EnvCubeSize,
+                        Height = EnvCubeSize,
+                        MipLevels = EnvCubeMips,
+                        ArraySize = 6,
+                        Format = Format.R8G8B8A8_UNorm,
+                        SampleDescription = new SampleDescription(1, 0),
+                        Usage = ResourceUsage.Default,
+                        BindFlags = BindFlags.ShaderResource,
+                        CpuAccessFlags = CpuAccessFlags.None,
+                        OptionFlags = ResourceOptionFlags.TextureCube
+                    };
+                    var newTex = new Texture2D(deviceRef, desc, boxes);
+                    var srvDesc = new ShaderResourceViewDescription()
+                    {
+                        Format = Format.R8G8B8A8_UNorm,
+                        Dimension = SharpDX.Direct3D.ShaderResourceViewDimension.TextureCube,
+                        TextureCube = new ShaderResourceViewDescription.TextureCubeResource()
+                        {
+                            MipLevels = EnvCubeMips,
+                            MostDetailedMip = 0
+                        }
+                    };
+                    var newSrv = new ShaderResourceView(deviceRef, newTex, srvDesc);
+
+                    if (defaultEnvCubeSRV != null) defaultEnvCubeSRV.Dispose();
+                    if (defaultEnvCubeTex != null) defaultEnvCubeTex.Dispose();
+                    defaultEnvCubeTex = newTex;
+                    defaultEnvCubeSRV = newSrv;
+                    lastEnvSunDir = sunDirWorld;
+                    lastEnvZenith = zenithCol;
+                    lastEnvHorizon = horizonCol;
+                    lastEnvGround = groundCol;
+                    defaultEnvCubeInited = true;
+                }
+                finally
+                {
+                    for (int i = 0; i < pins.Length; i++)
+                    {
+                        if (pins[i].IsAllocated) pins[i].Free();
+                    }
+                }
+            }
+            catch { }
+        }
+
+        public void UpdateDefaultEnvCubemap(DeviceContext context, ShaderGlobalLights lights, Weather weather)
+        {
+            if (deviceRef == null || context == null) return;
+
+            Vector3 sunDir = lights?.Params.LightDir ?? new Vector3(0.45f, -0.55f, 0.70f);
+            if (sunDir.LengthSquared() < 0.0001f) sunDir = new Vector3(0.45f, -0.55f, 0.70f);
+            sunDir.Normalize();
+
+            Vector3 zenith = new Vector3(0.20f, 0.44f, 0.78f);
+            Vector3 horizon = new Vector3(0.76f, 0.84f, 0.92f);
+            Vector3 ground = new Vector3(0.22f, 0.21f, 0.20f);
+            Vector3 sunCol = new Vector3(1.0f, 0.95f, 0.85f);
+
+            if (weather != null && weather.Inited)
+            {
+                Vector3 wz = weather.CurrentValues.skyZenithCol.XYZ();
+                Vector3 we = weather.CurrentValues.skyAzimuthEastCol.XYZ();
+                Vector3 ww = weather.CurrentValues.skyAzimuthWestCol.XYZ();
+                Vector3 wg = weather.CurrentValues.lightNaturalAmbDown.XYZ();
+                Vector3 ws = weather.CurrentValues.lightDirCol.XYZ();
+                if (wz.LengthSquared() > 0.001f) zenith = Vector3.Clamp(wz, Vector3.Zero, Vector3.One);
+                Vector3 wh = (we + ww) * 0.5f;
+                if (wh.LengthSquared() > 0.001f) horizon = Vector3.Clamp(wh, Vector3.Zero, Vector3.One);
+                if (wg.LengthSquared() > 0.001f) ground = Vector3.Clamp(wg * 0.8f, new Vector3(0.06f), new Vector3(0.55f));
+                if (ws.LengthSquared() > 0.001f) sunCol = Vector3.Clamp(ws, Vector3.Zero, new Vector3(1.5f));
+            }
+
+            if (defaultEnvCubeInited &&
+                Vector3.DistanceSquared(sunDir, lastEnvSunDir) < 0.005f &&
+                Vector3.DistanceSquared(zenith, lastEnvZenith) < 0.005f &&
+                Vector3.DistanceSquared(horizon, lastEnvHorizon) < 0.005f &&
+                Vector3.DistanceSquared(ground, lastEnvGround) < 0.005f)
+            {
+                return;
+            }
+
+            try
+            {
+                byte[][] data = BuildEnvCubemapData(sunDir, zenith, horizon, ground, sunCol);
+                if (defaultEnvCubeTex == null)
+                {
+                    InitDefaultEnvCubemap(sunDir, zenith, horizon, ground, sunCol);
+                    return;
+                }
+                for (int face = 0; face < 6; face++)
+                {
+                    int mw = EnvCubeSize;
+                    for (int mip = 0; mip < EnvCubeMips; mip++)
+                    {
+                        int idx = face * EnvCubeMips + mip;
+                        int rowPitch = Math.Max(1, mw) * 4;
+                        var handle = System.Runtime.InteropServices.GCHandle.Alloc(data[idx], System.Runtime.InteropServices.GCHandleType.Pinned);
+                        try
+                        {
+                            context.UpdateSubresource(new DataBox(handle.AddrOfPinnedObject(), rowPitch, rowPitch * Math.Max(1, mw)), defaultEnvCubeTex, idx);
+                        }
+                        finally
+                        {
+                            handle.Free();
+                        }
+                        mw = Math.Max(1, mw / 2);
+                    }
+                }
+                lastEnvSunDir = sunDir;
+                lastEnvZenith = zenith;
+                lastEnvHorizon = horizon;
+                lastEnvGround = ground;
+            }
+            catch { }
         }
 
         private void InitInstGlobalVars()
@@ -609,6 +980,7 @@ namespace CodeWalker.Rendering
             RenderableTexture bumptex = null;
             RenderableTexture spectex = null;
             RenderableTexture detltex = null;
+            RenderableTexture envtex = null;
             bool isdistmap = false;
 
             float tntpalind = 0.0f;
@@ -663,8 +1035,10 @@ namespace CodeWalker.Rendering
                             case ShaderParamNames.DiffuseExtraSampler:
                                 texture2 = itex;
                                 break;
-                            case ShaderParamNames.heightSampler:
                             case ShaderParamNames.EnvironmentSampler:
+                                envtex = itex;
+                                break;
+                            case ShaderParamNames.heightSampler:
                             //case MetaName.SnowSampler0:
                             //case MetaName.SnowSampler1:
                             //case MetaName.DiffuseSampler3:
@@ -783,8 +1157,79 @@ namespace CodeWalker.Rendering
             PSGeomVars.Vars.specularFalloffMult = geom.specularFalloffMult;
             PSGeomVars.Vars.specularFresnel = geom.specularFresnel;
             PSGeomVars.Vars.wetnessMultiplier = geom.wetnessMultiplier;
+            uint enableEnvMap = 0u;
+            float reflPower = 0.0f;
+            uint envMapMode = geom.IsMirrorReflection ? 2u : (geom.IsGlassReflection ? 1u : 0u);
+            float envMapGloss = geom.IsMirrorReflection ? 0.0f : (geom.IsGlassReflection ? 0.08f : 0.15f);
+            ShaderResourceView env2DSrv = null;
+            ShaderResourceView envCubeSrv = null;
+
+            if (ReflectionsEnable && RenderMode == WorldRenderMode.Default)
+            {
+                bool hasCustomEnv = (envtex != null) && (envtex.ShaderResourceView != null);
+                bool canForceCube = ForceGtaCubemap && (defaultEnvCubeSRV != null) &&
+                    (geom.HasReflection || (!geom.IsEmissive && geom.specularIntensityMult > 0.05f));
+
+                if (canForceCube)
+                {
+                    envCubeSrv = defaultEnvCubeSRV;
+                    enableEnvMap = 2u;
+                }
+                else if (hasCustomEnv)
+                {
+                    if (envtex.IsCubemap)
+                    {
+                        envCubeSrv = envtex.ShaderResourceView;
+                        enableEnvMap = 2u;
+                    }
+                    else if (geom.UseCubemapReflection)
+                    {
+                        env2DSrv = envtex.ShaderResourceView;
+                        enableEnvMap = 3u;
+                    }
+                    else
+                    {
+                        env2DSrv = envtex.ShaderResourceView;
+                        enableEnvMap = 1u;
+                    }
+                }
+                else if (geom.HasReflection && (defaultEnvCubeSRV != null))
+                {
+                    envCubeSrv = defaultEnvCubeSRV;
+                    enableEnvMap = 2u;
+                }
+
+                if (enableEnvMap > 0u)
+                {
+                    if (geom.reflectivePower > 0.001f)
+                    {
+                        reflPower = geom.reflectivePower;
+                    }
+                    else if (geom.IsMirrorReflection)
+                    {
+                        reflPower = 0.90f;
+                    }
+                    else if (geom.IsGlassReflection)
+                    {
+                        reflPower = 0.55f;
+                    }
+                    else if (geom.HasReflection)
+                    {
+                        reflPower = 0.45f;
+                    }
+                    else
+                    {
+                        reflPower = Math.Min(0.35f, geom.specularIntensityMult * 0.45f);
+                    }
+                }
+            }
+
             PSGeomVars.Vars.SpecOnly = geom.SpecOnly ? 1u : 0u;
             PSGeomVars.Vars.TextureAlphaMask = textureAlphaMask;
+            PSGeomVars.Vars.EnableEnvMap = enableEnvMap;
+            PSGeomVars.Vars.ReflectivePower = reflPower;
+            PSGeomVars.Vars.EnvMapMode = envMapMode;
+            PSGeomVars.Vars.EnvMapGloss = envMapGloss;
             PSGeomVars.Update(context);
             PSGeomVars.SetPSCBuffer(context, 2);
 
@@ -827,6 +1272,18 @@ namespace CodeWalker.Rendering
             if (pstintflag == 2)
             {
                 tintpal.SetPSResource(context, 6);
+            }
+            if (enableEnvMap > 0u)
+            {
+                context.PixelShader.SetSampler(2, envsampler);
+                if (env2DSrv != null)
+                {
+                    context.PixelShader.SetShaderResource(7, env2DSrv);
+                }
+                if (envCubeSrv != null)
+                {
+                    context.PixelShader.SetShaderResource(8, envCubeSrv);
+                }
             }
 
 
@@ -927,6 +1384,10 @@ namespace CodeWalker.Rendering
             PSGeomVars.Vars.wetnessMultiplier = 0.0f;
             PSGeomVars.Vars.SpecOnly = 0;
             PSGeomVars.Vars.TextureAlphaMask = Vector4.Zero;
+            PSGeomVars.Vars.EnableEnvMap = 0;
+            PSGeomVars.Vars.ReflectivePower = 0.0f;
+            PSGeomVars.Vars.EnvMapMode = 0;
+            PSGeomVars.Vars.EnvMapGloss = 0.0f;
             PSGeomVars.Update(context);
             PSGeomVars.SetPSCBuffer(context, 2);
 
@@ -1000,11 +1461,14 @@ namespace CodeWalker.Rendering
             context.VertexShader.SetConstantBuffer(6, null);
             context.VertexShader.SetSampler(0, null);
             context.PixelShader.SetSampler(0, null);
+            context.PixelShader.SetSampler(2, null);
             context.PixelShader.SetShaderResource(0, null);
             context.PixelShader.SetShaderResource(2, null);
             context.PixelShader.SetShaderResource(3, null);
             context.PixelShader.SetShaderResource(4, null);
             context.PixelShader.SetShaderResource(5, null);
+            context.PixelShader.SetShaderResource(7, null);
+            context.PixelShader.SetShaderResource(8, null);
             context.VertexShader.SetShaderResource(0, null);
             context.VertexShader.SetShaderResource(1, null);
             context.VertexShader.SetShaderResource(2, null);
@@ -1026,6 +1490,9 @@ namespace CodeWalker.Rendering
             texsampleranis.Dispose();
             texsamplertnt.Dispose();
             texsamplertntyft.Dispose();
+            envsampler.Dispose();
+            if (defaultEnvCubeSRV != null) defaultEnvCubeSRV.Dispose();
+            if (defaultEnvCubeTex != null) defaultEnvCubeTex.Dispose();
 
             foreach (InputLayout layout in layouts.Values)
             {

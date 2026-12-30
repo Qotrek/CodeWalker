@@ -76,6 +76,8 @@ float4 main(VS_OUTPUT input) : SV_TARGET
 
 
     float3 spec = 0;
+    float3 envRefl = 0;
+    float envAlphaBoost = 0;
 
     if (RenderMode == 0)
     {
@@ -151,6 +153,28 @@ float4 main(VS_OUTPUT input) : SV_TARGET
         float specp = max(exp(specb * 10) - 1, 0);
         spec += GlobalLights.LightDirColour.rgb * 0.00006 * specp * r0.z * sv.x * specularIntensityMult;// ((specularIntensityMult != 0) ? 1 : 0);
 
+        if (EnableEnvMap > 0)
+        {
+            float envMask = 1.0;
+            float envRoughness = EnvMapGloss;
+            if (EnableSpecMap != 0)
+            {
+                float maskDot = dot(sv.xyz, specMapIntMask);
+                if (dot(specMapIntMask, specMapIntMask) < 0.0001) maskDot = sv.x;
+                envMask = (EnvMapMode == 2) ? 1.0 : saturate(maskDot * 1.15);
+                if (EnvMapMode != 2 && specularFalloffMult > 0.0)
+                {
+                    envRoughness = 1.0 - saturate((sv.w * specularFalloffMult) / 350.0);
+                }
+            }
+            envRefl = SampleEnvironmentReflection(incident, norm, EnableEnvMap, ReflectivePower, EnvMapMode, envRoughness, envMask, specularFresnel, GlobalLights.LightDirColour.rgb, GlobalLights.LightDirAmbColour.rgb);
+            if (EnvMapMode == 1)
+            {
+                float ndotv = saturate(dot(norm, -incident));
+                envAlphaBoost = saturate(ReflectivePower * (0.15 + 0.65 * pow(1.0 - ndotv, 4.0)));
+            }
+        }
+
         if (SpecOnly == 1)
         {
             c.a *= (EnableSpecMap == 0) ? nv.a : saturate(specp);
@@ -162,6 +186,24 @@ float4 main(VS_OUTPUT input) : SV_TARGET
     float4 fc = c;
 
     c.rgb = FullLighting(c.rgb, spec, norm, input.Colour0, GlobalLights, EnableShadows, input.Shadows.x, input.LightShadow);
+    if (EnableEnvMap > 0)
+    {
+        if (EnvMapMode == 2)
+        {
+            // Mirror surface: reflect dominated
+            c.rgb = lerp(c.rgb, envRefl, saturate(ReflectivePower));
+        }
+        else if (EnvMapMode == 1)
+        {
+            // Glass surface: additive reflection + subtle Fresnel opacity boost
+            c.rgb += envRefl;
+            c.a = saturate(max(c.a, envAlphaBoost));
+        }
+        else
+        {
+            c.rgb += envRefl;
+        }
+    }
 
 
     if (IsEmissive==1)

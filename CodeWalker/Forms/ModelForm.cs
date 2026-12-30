@@ -133,6 +133,8 @@ namespace CodeWalker.Forms
         {
             InitializeComponent();
 
+            Utils.ClipDictLoader.AddBrowseButton(ClipDictComboBox, ClipDictBrowseButton_Click);
+
             exploreForm = ExpForm;
 
             gameFileCache = ExpForm?.GetFileCache();
@@ -520,6 +522,12 @@ namespace CodeWalker.Forms
             HDRRenderingCheckBox.Checked = s.HDR;
             ShadowsCheckBox.Checked = s.Shadows;
             SkydomeCheckBox.Checked = s.Skydome;
+            if (Renderer?.shaders?.Basic != null)
+            {
+                Renderer.shaders.Basic.ReflectionsEnable = ReflectionsCheckBox.Checked;
+                Renderer.shaders.Basic.ForceGtaCubemap = ForceGtaCubemapCheckBox.Checked;
+            }
+            ForceGtaCubemapCheckBox.Enabled = ReflectionsCheckBox.Checked;
             RenderModeComboBox.SelectedIndex = Math.Max(RenderModeComboBox.FindString(s.RenderMode), 0);
             TextureSamplerComboBox.SelectedIndex = Math.Max(TextureSamplerComboBox.FindString(s.RenderTextureSampler), 0);
             TextureCoordsComboBox.SelectedIndex = Math.Max(TextureCoordsComboBox.FindString(s.RenderTextureSamplerCoord), 0);
@@ -3237,6 +3245,23 @@ namespace CodeWalker.Forms
             //Renderer.controllightdir = !Renderer.renderskydome;
         }
 
+        private void ReflectionsCheckBox_CheckedChanged(object sender, EventArgs e)
+        {
+            if (Renderer?.shaders?.Basic != null)
+            {
+                Renderer.shaders.Basic.ReflectionsEnable = ReflectionsCheckBox.Checked;
+            }
+            ForceGtaCubemapCheckBox.Enabled = ReflectionsCheckBox.Checked;
+        }
+
+        private void ForceGtaCubemapCheckBox_CheckedChanged(object sender, EventArgs e)
+        {
+            if (Renderer?.shaders?.Basic != null)
+            {
+                Renderer.shaders.Basic.ForceGtaCubemap = ForceGtaCubemapCheckBox.Checked;
+            }
+        }
+
         private void ControlLightDirCheckBox_CheckedChanged(object sender, EventArgs e)
         {
             Renderer.controllightdir = ControlLightDirCheckBox.Checked;
@@ -3428,6 +3453,24 @@ namespace CodeWalker.Forms
         private void SaveSharedTexturesMenuButton_Click(object sender, EventArgs e)
         {
             SaveAllTextures(false);
+        }
+
+        private void ClipDictBrowseButton_Click(object sender, EventArgs e)
+        {
+            var ycd = Utils.ClipDictLoader.Browse(this);
+            if (ycd == null) return;
+
+            var name = Utils.ClipDictLoader.GetDictName(ycd.Name);
+            LocalClipDicts[JenkHash.GenHash(name)] = ycd;
+            if (!ClipDictComboBox.Items.Contains(name))
+            {
+                ClipDictComboBox.Items.Add(name);
+                ClipDictComboBox.AutoCompleteCustomSource.Add(name);
+            }
+
+            ClipDictComboBox.Text = name;
+            LoadClipDict(name); //reload even if the name hasn't changed, eg after re-exporting the file
+            if (ClipComboBox.Items.Count > 1) ClipComboBox.SelectedIndex = 1;
         }
 
         private void ClipDictComboBox_TextChanged(object sender, EventArgs e)

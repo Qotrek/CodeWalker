@@ -99,6 +99,8 @@
             this.ShadowsCheckBox = new System.Windows.Forms.CheckBox();
             this.ControlLightDirCheckBox = new System.Windows.Forms.CheckBox();
             this.SkydomeCheckBox = new System.Windows.Forms.CheckBox();
+            this.ReflectionsCheckBox = new System.Windows.Forms.CheckBox();
+            this.ForceGtaCubemapCheckBox = new System.Windows.Forms.CheckBox();
             this.TimeOfDayLabel = new System.Windows.Forms.Label();
             this.OptionsHelperTabPage = new System.Windows.Forms.TabPage();
             this.OptionsShowOutlinesCheckBox = new System.Windows.Forms.CheckBox();
@@ -825,6 +827,8 @@
             this.OptionsLightingTabPage.Controls.Add(this.ShadowsCheckBox);
             this.OptionsLightingTabPage.Controls.Add(this.ControlLightDirCheckBox);
             this.OptionsLightingTabPage.Controls.Add(this.SkydomeCheckBox);
+            this.OptionsLightingTabPage.Controls.Add(this.ReflectionsCheckBox);
+            this.OptionsLightingTabPage.Controls.Add(this.ForceGtaCubemapCheckBox);
             this.OptionsLightingTabPage.Controls.Add(this.TimeOfDayLabel);
             this.OptionsLightingTabPage.Location = new System.Drawing.Point(4, 22);
             this.OptionsLightingTabPage.Name = "OptionsLightingTabPage";
@@ -931,6 +935,30 @@
             this.SkydomeCheckBox.Text = "Skydome";
             this.SkydomeCheckBox.UseVisualStyleBackColor = true;
             this.SkydomeCheckBox.CheckedChanged += new System.EventHandler(this.SkydomeCheckBox_CheckedChanged);
+            // 
+            // ReflectionsCheckBox
+            // 
+            this.ReflectionsCheckBox.AutoSize = true;
+            this.ReflectionsCheckBox.Checked = true;
+            this.ReflectionsCheckBox.CheckState = System.Windows.Forms.CheckState.Checked;
+            this.ReflectionsCheckBox.Location = new System.Drawing.Point(7, 218);
+            this.ReflectionsCheckBox.Name = "ReflectionsCheckBox";
+            this.ReflectionsCheckBox.Size = new System.Drawing.Size(161, 17);
+            this.ReflectionsCheckBox.TabIndex = 37;
+            this.ReflectionsCheckBox.Text = "Reflections (env / cubemap)";
+            this.ReflectionsCheckBox.UseVisualStyleBackColor = true;
+            this.ReflectionsCheckBox.CheckedChanged += new System.EventHandler(this.ReflectionsCheckBox_CheckedChanged);
+            // 
+            // ForceGtaCubemapCheckBox
+            // 
+            this.ForceGtaCubemapCheckBox.AutoSize = true;
+            this.ForceGtaCubemapCheckBox.Location = new System.Drawing.Point(7, 241);
+            this.ForceGtaCubemapCheckBox.Name = "ForceGtaCubemapCheckBox";
+            this.ForceGtaCubemapCheckBox.Size = new System.Drawing.Size(167, 17);
+            this.ForceGtaCubemapCheckBox.TabIndex = 38;
+            this.ForceGtaCubemapCheckBox.Text = "Force standard GTA cubemap";
+            this.ForceGtaCubemapCheckBox.UseVisualStyleBackColor = true;
+            this.ForceGtaCubemapCheckBox.CheckedChanged += new System.EventHandler(this.ForceGtaCubemapCheckBox_CheckedChanged);
             // 
             // TimeOfDayLabel
             // 
@@ -1112,6 +1140,8 @@
         private System.Windows.Forms.Label label14;
         private System.Windows.Forms.CheckBox HDRRenderingCheckBox;
         private System.Windows.Forms.CheckBox SkydomeCheckBox;
+        private System.Windows.Forms.CheckBox ReflectionsCheckBox;
+        private System.Windows.Forms.CheckBox ForceGtaCubemapCheckBox;
         private System.Windows.Forms.CheckBox ShadowsCheckBox;
         private System.Windows.Forms.CheckBox StatusBarCheckBox;
         private System.Windows.Forms.CheckBox ErrorConsoleCheckBox;

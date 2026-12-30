@@ -3243,12 +3243,26 @@ namespace CodeWalker.GameFiles
             return list.ToArray();
         }
 
+        /// <summary>Some exporters leave the time range empty, which isn't valid and won't play properly in game.</summary>
+        public static bool IsTimeRangeEmpty(float startTime, float endTime)
+        {
+            return (startTime == 0.0f) && (endTime == 0.0f);
+        }
+        public static float GetPlaybackTime(double currentTime, float startTime, float endTime, float rate, Animation anim)
+        {
+            if (IsTimeRangeEmpty(startTime, endTime))
+            {
+                endTime = anim?.Duration ?? 0.0f; //just play the whole animation
+                if (rate == 0.0f) rate = 1.0f;
+            }
+            double duration = endTime - startTime;
+            if (!(duration > 0.0)) return startTime; //avoid NaN from modulo 0
+            return startTime + (float)((currentTime * rate) % duration);
+        }
+
         public float GetPlaybackTime(double currentTime)
         {
-            double scaledTime = currentTime * Rate;
-            double duration = EndTime - StartTime;
-            double curpos = scaledTime % duration;
-            return StartTime + (float)curpos;
+            return ClipAnimation.GetPlaybackTime(currentTime, StartTime, EndTime, Rate, Animation);
         }
 
         public override void WriteXml(StringBuilder sb, int indent)
@@ -3343,6 +3357,7 @@ namespace CodeWalker.GameFiles
         {
             double scaledTime = currentTime;// * Rate;
             double duration = Duration;// EndTime - StartTime;
+            if (!(duration > 0.0)) return 0.0f; //avoid NaN from modulo 0
             double curpos = scaledTime % duration;
             return /*StartTime +*/ (float)curpos;
         }
@@ -3422,10 +3437,7 @@ namespace CodeWalker.GameFiles
 
         public float GetPlaybackTime(double currentTime)
         {
-            double scaledTime = currentTime * Rate;
-            double duration = EndTime - StartTime;
-            double curpos = scaledTime % duration;
-            return StartTime + (float)curpos;
+            return ClipAnimation.GetPlaybackTime(currentTime, StartTime, EndTime, Rate, Animation);
         }
 
 

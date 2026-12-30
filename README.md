@@ -25,6 +25,10 @@ This fork optimizes **CodeWalker** (both the 3D Map Editor and RPF Explorer) for
 - **Startup Crash Prevention**: Fixed `ArgumentOutOfRangeException` when launching CodeWalker by adding safety checks and auto-bundling assets (`icons/` and `Shaders/`).
 - **Modern .NET SDK Support**: Configured projects to build cleanly out-of-the-box using the modern .NET 8 SDK / MSBuild.
 
+#### 🎬 Ped Viewer & Model Viewer
+- **Custom Animations**: Load your own `.ycd` / `.ycd.xml` from anywhere on disk with the `...` button next to `Clip Dict`.
+- **Prop Reflections**: Environment map and cubemap reflections in the model viewer (`Lighting` tab), with an optional built-in approximate sky cubemap.
+
 > [!NOTE]
 > **Disclaimer & Legal Attribution:** This is an unofficial community fork. Original CodeWalker application, architecture, and core codebase by [dexyfex](https://github.com/dexyfex/CodeWalker). All original copyrights and notices apply (see [Notice.txt](Notice.txt) and [Readme_Src.txt](Readme_Src.txt)).
 

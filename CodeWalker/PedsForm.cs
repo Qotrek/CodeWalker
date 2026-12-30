@@ -77,6 +77,8 @@ namespace CodeWalker
 
         Ped SelectedPed = new Ped();
 
+        Dictionary<uint, YcdFile> LocalClipDicts = new Dictionary<uint, YcdFile>(); //loaded from disk by the user
+
 
         ComboBox[] ComponentComboBoxes = null;
         public class ComponentComboItem
@@ -118,6 +120,8 @@ namespace CodeWalker
         public PedsForm()
         {
             InitializeComponent();
+
+            Utils.ClipDictLoader.AddBrowseButton(ClipDictComboBox, ClipDictBrowseButton_Click);
 
             ComponentComboBoxes = new[]
             {
@@ -665,6 +669,12 @@ namespace CodeWalker
                 {
                     ycdlist.Add(ycde.GetShortName());
                 }
+                foreach (var ycd in LocalClipDicts.Values)
+                {
+                    var sname = Utils.ClipDictLoader.GetDictName(ycd.Name);
+                    ycdlist.Add(sname);
+                    ClipDictComboBox.Items.Add(sname);
+                }
                 ClipDictComboBox.AutoCompleteCustomSource.AddRange(ycdlist.ToArray());
                 ClipDictComboBox.Text = "";
 
@@ -830,11 +840,14 @@ namespace CodeWalker
         private void LoadClipDict(string name)
         {
             var ycdhash = JenkHash.GenHash(name.ToLowerInvariant());
-            var ycd = GameFileCache.GetYcd(ycdhash);
-            while ((ycd != null) && (!ycd.Loaded))
+            if (!LocalClipDicts.TryGetValue(ycdhash, out var ycd))
             {
-                Thread.Sleep(1);//kinda hacky
                 ycd = GameFileCache.GetYcd(ycdhash);
+                while ((ycd != null) && (!ycd.Loaded))
+                {
+                    Thread.Sleep(1);//kinda hacky
+                    ycd = GameFileCache.GetYcd(ycdhash);
+                }
             }
 
 
@@ -889,6 +902,11 @@ namespace CodeWalker
             MetaHash cliphash = JenkHash.GenHash(name);
             ClipMapEntry cme = null;
             SelectedPed.Ycd?.ClipMap?.TryGetValue(cliphash, out cme);
+            if ((cme == null) && !string.IsNullOrEmpty(name))
+            {
+                //custom clip dictionaries can have hashes that don't match the clip name
+                cme = SelectedPed.Ycd?.ClipMapEntries?.FirstOrDefault(c => c?.Clip?.ShortName == name);
+            }
             SelectedPed.AnimClip = cme;
         }
 
@@ -1612,6 +1630,24 @@ namespace CodeWalker
         private void CompJbibComboBox_SelectedIndexChanged(object sender, EventArgs e)
         {
             SetComponentDrawable(11, CompJbibComboBox.SelectedItem);
+        }
+
+        private void ClipDictBrowseButton_Click(object sender, EventArgs e)
+        {
+            var ycd = Utils.ClipDictLoader.Browse(this);
+            if (ycd == null) return;
+
+            var name = Utils.ClipDictLoader.GetDictName(ycd.Name);
+            LocalClipDicts[JenkHash.GenHash(name)] = ycd;
+            if (!ClipDictComboBox.Items.Contains(name))
+            {
+                ClipDictComboBox.Items.Add(name);
+                ClipDictComboBox.AutoCompleteCustomSource.Add(name);
+            }
+
+            ClipDictComboBox.Text = name;
+            LoadClipDict(name); //reload even if the name hasn't changed, eg after re-exporting the file
+            if (ClipComboBox.Items.Count > 1) ClipComboBox.SelectedIndex = 1;
         }
 
         private void ClipDictComboBox_TextChanged(object sender, EventArgs e)
