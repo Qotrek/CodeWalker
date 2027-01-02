@@ -500,12 +500,18 @@ namespace CodeWalker.World
         public bool IsDragging { get; set; }
         private bool WasDragging = false;
         private Vector3 DragStartVec; //projected onto the plane/axis being dragged
+        private float PrevRawAngle = 0.0f;
+        private float AccumulatedAngle = 0.0f;
+        private float AppliedAngle = 0.0f; //angle currently shown, after any snapping
+        private bool FineDrag = false; //slow mode was used in the current drag, so don't snap until it ends
 
         public float Size { get; set; } = 100.0f;
 
         public bool ObjectSpace { get; set; } = true;
         public WidgetAxis EnableAxes { get; set; } = WidgetAxis.XYZ;
         public float SnapAngleDegrees { get; set; } = 5.0f;
+        public bool SlowMode { get; set; } = false;
+        public float SlowMultiplier { get; set; } = 0.2f;
 
         public RotationWidget()
         {
@@ -631,6 +637,14 @@ namespace CodeWalker.World
                 {
                     IsDragging = false;
                 }
+                else
+                {
+                    Vector3 ov = Vector3.Normalize(DragStartVec - camrel);
+                    PrevRawAngle = AngleOnAxes(ov, DraggedAxisSideDir1, DraggedAxisSideDir2);
+                    AccumulatedAngle = 0.0f;
+                    AppliedAngle = 0.0f;
+                    FineDrag = false;
+                }
             }
             else if (IsDragging)
             {
@@ -640,14 +654,23 @@ namespace CodeWalker.World
                 if (hit)
                 {
                     Vector3 diff = newvec - DragStartVec;
-                    if (diff.Length() < 10000.0f) //put some limit to the plane intersection...
+                    Vector3 rel = newvec - camrel;
+                    if ((diff.Length() < 10000.0f) && (rel.LengthSquared() > 1e-10f)) //put some limit to the plane intersection...
                     {
-                        Vector3 nv = Vector3.Normalize(newvec - camrel);
-                        Vector3 ov = Vector3.Normalize(DragStartVec - camrel);
+                        Vector3 nv = Vector3.Normalize(rel);
                         float na = AngleOnAxes(nv, DraggedAxisSideDir1, DraggedAxisSideDir2);
-                        float oa = AngleOnAxes(ov, DraggedAxisSideDir1, DraggedAxisSideDir2);
-                        float a = SnapAngle(na - oa);
-                        Quaternion rot = Quaternion.RotationAxis(DraggedAxisDir, a);
+                        float delta = na - PrevRawAngle;
+                        if (delta > (float)Math.PI) delta -= (float)(Math.PI * 2.0);
+                        if (delta < -(float)Math.PI) delta += (float)(Math.PI * 2.0);
+                        PrevRawAngle = na;
+                        if (SlowMode && !FineDrag)
+                        {
+                            FineDrag = true;
+                            AccumulatedAngle = AppliedAngle; //continue from the snapped angle, to avoid a jump
+                        }
+                        AccumulatedAngle += delta * (SlowMode ? SlowMultiplier : 1.0f);
+                        AppliedAngle = FineDrag ? AccumulatedAngle : SnapAngle(AccumulatedAngle);
+                        Quaternion rot = Quaternion.RotationAxis(DraggedAxisDir, AppliedAngle);
                         Quaternion oldrot = Rotation;
                         Rotation = Quaternion.Normalize(Quaternion.Multiply(rot, DragStartRotation));
                         if (Rotation != oldrot)
@@ -673,10 +696,7 @@ namespace CodeWalker.World
         {
             if (SnapAngleDegrees <= 0.0f) return a;
             float snaprad = SnapAngleDegrees * 0.0174532925f;
-            float ahalf = a + (snaprad * 0.5f);
-            float mod = ahalf % snaprad;
-            float snapped = ahalf - mod;
-            return snapped;
+            return (float)Math.Floor((a / snaprad) + 0.5f) * snaprad;
         }
     }
 

@@ -226,7 +226,7 @@ namespace CodeWalker.Rendering
             lock (rendersyncroot)
             {
                 camera.OnWindowResize(width, height);
-                shaders.OnWindowResize(width, height);
+                shaders?.OnWindowResize(width, height); //shaders aren't loaded yet if resized before Start(), DeviceCreated will use the current size
             }
         }
 

@@ -792,6 +792,7 @@ namespace CodeWalker.Forms
         }
         private void UpdateWidgets()
         {
+            Widget.RotationWidget.SlowMode = Input.CtrlPressed;
             Widget.Update(camera);
         }
         public void SetWidgetTransform(Vector3 p, Quaternion q, Vector3 s)
@@ -2888,6 +2889,8 @@ namespace CodeWalker.Forms
 
             MouseDownPoint = e.Location;
             MouseLastPoint = MouseDownPoint;
+            Input.CtrlPressed = (ModifierKeys & Keys.Control) > 0;
+            Input.ShiftPressed = (ModifierKeys & Keys.Shift) > 0;
 
             if (MouseLButtonDown)
             {
@@ -2924,6 +2927,9 @@ namespace CodeWalker.Forms
                 case MouseButtons.Right: MouseRButtonDown = false; break;
             }
 
+            Input.CtrlPressed = (ModifierKeys & Keys.Control) > 0;
+            Input.ShiftPressed = (ModifierKeys & Keys.Shift) > 0;
+
             if (e.Button == MouseButtons.Left)
             {
                 if (GrabbedWidget != null)
@@ -2945,6 +2951,9 @@ namespace CodeWalker.Forms
             int dx = e.X - MouseX;
             int dy = e.Y - MouseY;
 
+            Input.CtrlPressed = (ModifierKeys & Keys.Control) > 0;
+            Input.ShiftPressed = (ModifierKeys & Keys.Shift) > 0;
+
             if (MouseInvert)
             {
                 dy = -dy;
@@ -2954,7 +2963,7 @@ namespace CodeWalker.Forms
             {
                 if (GrabbedWidget == null)
                 {
-                        camera.MouseRotate(dx, dy);
+                        camera.MouseRotate(dx, dy, Input.CtrlPressed ? 0.2f : 1.0f);
                 }
             }
             if (MouseRButtonDown)

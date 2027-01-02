@@ -89,9 +89,15 @@ namespace CodeWalker.WinForms
         private void UpdateEulerUpDowns()
         {
             var e = GetEulerAngles(_Value);
-            EulerXUpDown.Value = (decimal)e.X;
-            EulerYUpDown.Value = (decimal)e.Y;
-            EulerZUpDown.Value = (decimal)e.Z;
+            SetUpDownValue(EulerXUpDown, e.X);
+            SetUpDownValue(EulerYUpDown, e.Y);
+            SetUpDownValue(EulerZUpDown, e.Z);
+        }
+        private static void SetUpDownValue(NumericUpDown upDown, float value)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value)) value = 0.0f; //can't be converted to decimal
+            value = Math.Min(Math.Max(value, (float)upDown.Minimum), (float)upDown.Maximum);
+            upDown.Value = (decimal)value;
         }
 
         private void Normalize()
@@ -111,10 +117,11 @@ namespace CodeWalker.WinForms
         {
             bool tryParseFloat(string str, out float f)
             {
-                if (float.TryParse(str, NumberStyles.Any, CultureInfo.InvariantCulture, out f))
+                if (float.TryParse(str, NumberStyles.Any, CultureInfo.InvariantCulture, out f) && !float.IsNaN(f) && !float.IsInfinity(f))
                 {
                     return true;
                 }
+                f = 0.0f;
                 return false;
             }
 
@@ -145,6 +152,7 @@ namespace CodeWalker.WinForms
         }
         private static Vector3 GetEulerAngles(Quaternion q)
         {
+            q.Normalize(); //the angles below are only valid for unit quaternions, but anything can be typed in the textbox
             var x = q.X;
             var y = q.Y;
             var z = q.Z;

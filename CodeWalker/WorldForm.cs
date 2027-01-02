@@ -618,7 +618,7 @@ namespace CodeWalker
                 }
 
 
-                camera.MouseRotate(mcx, mcy);
+                camera.MouseRotate(mcx, mcy, Input.CtrlPressed ? 0.2f : 1.0f);
 
                 if (Input.xbenable)
                 {
@@ -1713,6 +1713,7 @@ namespace CodeWalker
         {
             if (!ShowWidget) return;
 
+            Widget.RotationWidget.SlowMode = Input.CtrlPressed;
             Widget.Update(camera);
         }
 
@@ -2339,7 +2340,10 @@ namespace CodeWalker
             CurMouseHit.Clear();
 
          
-            if (Input.CtrlPressed && ProjectForm != null && ProjectForm.CanPaintInstances())   // Get whether or not we can brush from the project form.
+            //ctrl is also used for slow rotation, so don't start brushing while already dragging a widget, marker or the camera
+            bool dragging = (GrabbedWidget != null) || (GrabbedMarker != null) || (MouseLButtonDown && !ControlBrushEnabled);
+
+            if (Input.CtrlPressed && !dragging && ProjectForm != null && ProjectForm.CanPaintInstances())   // Get whether or not we can brush from the project form.
             {
                 ControlBrushEnabled = true;
                 MouseRayCollisionVisible = false;
@@ -6250,7 +6254,7 @@ namespace CodeWalker
                                 GrabbedWidget = null;
                             }
 
-                            if (Input.CtrlPressed)
+                            if (Input.CtrlPressed && Input.ShiftPressed)
                             {
                                 SpawnTestEntity();
                             }
@@ -6437,7 +6441,7 @@ namespace CodeWalker
                 {
                     if (MapViewEnabled == false)
                     {
-                        camera.MouseRotate(dx, dy);
+                        camera.MouseRotate(dx, dy, (Input.CtrlPressed && !ControlBrushEnabled) ? 0.2f : 1.0f); //ctrl is always held when brushing
                     }
                     else
                     {

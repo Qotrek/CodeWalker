@@ -299,12 +299,12 @@ namespace CodeWalker.World
             }
         }
 
-        public void MouseRotate(int x, int y)
+        public void MouseRotate(int x, int y, float sensitivityScale = 1.0f)
         {
             lock (syncRoot)
             {
-                TargetRotation.X += x * Sensitivity;
-                TargetRotation.Y += y * Sensitivity;
+                TargetRotation.X += x * Sensitivity * sensitivityScale;
+                TargetRotation.Y += y * Sensitivity * sensitivityScale;
             }
         }
 

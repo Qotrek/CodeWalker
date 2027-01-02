@@ -23,11 +23,21 @@ This fork optimizes **CodeWalker** (both the 3D Map Editor and RPF Explorer) for
 - **Configurable Default DLC Level**: Select and permanently save the default DLC pack to load (`Options -> General -> Advanced... -> Default DLC:`, or pick from the `World` panel and click `Save settings`).
 - **Exact DLC Matching Fix**: Fixed a bug where prefix matching in the DLC dropdown caused packages like `mp2026_01` to be mistakenly replaced with `mp2026_01_g9ec`.
 - **Startup Crash Prevention**: Fixed `ArgumentOutOfRangeException` when launching CodeWalker by adding safety checks and auto-bundling assets (`icons/` and `Shaders/`).
+- **Precise Rotation**: Hold `Ctrl` while dragging the rotation widget to rotate 5x slower and without angle snapping. `Ctrl` also slows down rotating the camera.
 - **Modern .NET SDK Support**: Configured projects to build cleanly out-of-the-box using the modern .NET 8 SDK / MSBuild.
 
 #### 🎬 Ped Viewer & Model Viewer
+- **Local Textures & Archetypes**: Models opened from a folder on disk use the `.ytd`, `.ytyp` and `.ycd` files next to them, including the animation set in the `.ytyp`.
 - **Custom Animations**: Load your own `.ycd` / `.ycd.xml` from anywhere on disk with the `...` button next to `Clip Dict`.
 - **Prop Reflections**: Environment map and cubemap reflections in the model viewer (`Lighting` tab), with an optional built-in approximate sky cubemap.
+- **Slow Camera & Precise Rotation**: `Ctrl` works the same as in the map editor (Model Viewer only).
+- **Ped Animation Fixes**: All parts of a ped play the animation in sync, so eyes and teeth stay in place.
+
+#### 🔄 Updates, Settings & Performance
+- **Auto-Updater**: Checks GitHub Releases on startup and installs new versions from inside the app. Check manually with `Help -> Check for Updates...` (RPF Explorer) or `Tools -> Check for Updates...` (map editor).
+- **Settings Kept After Updates**: The GTA folder, DLC selection, key bindings and other settings carry over to new versions, and are shared with the other tools on their first run.
+- **Faster Loading**: Game archives are scanned in parallel. The Ped Viewer starts about 2-3x faster, and its ped list can be used while the rest is still loading.
+- **Full Toolset Included**: Releases also contain the Ped Viewer, Vehicle Viewer, Mod Manager, Gen9 Converter and Error Report Tool.
 
 > [!NOTE]
 > **Disclaimer & Legal Attribution:** This is an unofficial community fork. Original CodeWalker application, architecture, and core codebase by [dexyfex](https://github.com/dexyfex/CodeWalker). All original copyrights and notices apply (see [Notice.txt](Notice.txt) and [Readme_Src.txt](Readme_Src.txt)).
@@ -38,7 +48,7 @@ This fork optimizes **CodeWalker** (both the 3D Map Editor and RPF Explorer) for
 - PC version of GTA:V;
 - 4GB RAM (8+ recommended);
 - Windows 7 and above, x64 processor;
-- .NET framework 4.5 or newer from [Microsoft](https://www.microsoft.com/net/download/thank-you/net471);
+- .NET Framework 4.8 or newer from [Microsoft](https://dotnet.microsoft.com/download/dotnet-framework/net48);
 - DirectX 11 and Shader Model 4.0 capable graphics.
 
 # App Usage:
@@ -51,7 +61,7 @@ First-person mode can be activated with the P key, or by pressing the Start butt
 
 Entities can be selected (with the right mouse button) by enabling the option on the Selection tab in the toolbox. The details of the selected entity, its archetype, and its drawable can be explored in the relevant sub-tabs. (This option can also be activated with the arrow button on the toolbar).
 
-When an entity is selected, `E` will switch to edit mode (or alternatively, edit mode can be activated by switching the Widget mode to anything other than Default). When in edit mode, `Q` will exit edit mode, `W` toggles the position widget, E toggles rotation, and R toggles scale. Also when in edit mode, movement is still WSAD, but only while you're holding the left mouse button down, and not interacting with the widget. `Ctrl-Z` and `Ctrl-Y` will Undo and Redo entity transformation (position/rotation/scale) actions.
+When an entity is selected, `E` will switch to edit mode (or alternatively, edit mode can be activated by switching the Widget mode to anything other than Default). When in edit mode, `Q` will exit edit mode, `W` toggles the position widget, E toggles rotation, and R toggles scale. Also when in edit mode, movement is still WSAD, but only while you're holding the left mouse button down, and not interacting with the widget. `Ctrl-Z` and `Ctrl-Y` will Undo and Redo entity transformation (position/rotation/scale) actions. Hold `Ctrl` while rotating with the widget for slower, more precise rotation without snapping. If a grass brush is active, grab the widget first and then press `Ctrl`, since `Ctrl` is also used for brushing.
 
 The Project Window allows a CodeWalker project to be created (`.cwproj`), and files added to it. Editing entities while the Project Window is open will add the entity's `.ymap` to the current project. `Ymap` files can then be saved to disk, for use in a map mod. New `ymap` files can also be created, and entities can be added and removed. Also supported for editing are `.ynd` files (traffic paths), trains `.dat files` (train tracks), and scenarios (`.ymt`). (A full tutorial on making map mods is out of the scope of this readme.)
 
